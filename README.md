@@ -42,9 +42,14 @@ The prototype uses one hosted project for both Dev and Prod. Docker / `supabase 
 2. Generate the Xcode project: `cd ios && xcodegen`
 3. Plug in your iPhone (Developer Mode on, unlocked) and run `./scripts/run-on-iphone.sh` from the Terminal app.
    Xcode's Run button doesn't work with Xcode 16.4 and an iOS 27 iPhone (it fails extracting debug symbols); the script installs without them.
-   With a free Apple ID the install expires after 7 days; run the script again to renew.
+   Signed with the paid team (V2KLBCFV26), the install lasts a year.
 
-The app currently opens a debug screen showing the signed-in anonymous user.
+### TestFlight
+Uploads need Xcode 26 or later, so they're built on GitHub's Mac runners:
+`gh workflow run testflight.yml` (or Actions → TestFlight → Run workflow). The workflow runs
+`scripts/upload-testflight.sh` with the App Store Connect API key from the repo secrets
+(`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`; Admin role, needed for cloud signing). The build
+number is a timestamp. Builds reach internal testers automatically after Apple processes them.
 
 ## Tests
 ```
