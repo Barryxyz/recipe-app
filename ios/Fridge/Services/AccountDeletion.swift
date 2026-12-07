@@ -16,7 +16,7 @@ enum AccountDeletion {
         clearLocalData(keepDeviceSettings: false)
         await ExpiryReminders.cancelAll()
         try? await supabase.auth.signOut(scope: .local)
-        AppleAccount.shared.refresh()
+        await AppleAccount.shared.refresh()
     }
 
     /// Removes the account's data from this phone. `keepDeviceSettings` (sign out, switching

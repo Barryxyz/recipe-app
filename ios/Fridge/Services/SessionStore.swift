@@ -38,7 +38,7 @@ final class SessionStore {
                 .execute()
                 .value
             state = .ready(user)
-            AppleAccount.shared.refresh()
+            await AppleAccount.shared.refresh()
             await saveTimeZone(userId: user.id)
         } catch {
             state = .offline(SessionErrorPolicy.message(for: error))

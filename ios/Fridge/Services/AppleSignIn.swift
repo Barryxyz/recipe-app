@@ -20,8 +20,10 @@ final class AppleAccount {
     private(set) var isLinked = false
     private(set) var email: String?
 
-    func refresh() {
-        let user = supabase.auth.currentUser
+    /// Asks the server: the session saved on the phone can predate the link.
+    func refresh() async {
+        let user = supabase.auth.currentSession == nil ? nil
+            : ((try? await supabase.auth.user()) ?? supabase.auth.currentUser)
         isLinked = user?.identities?.contains { $0.provider == "apple" } ?? false
         email = isLinked ? user?.email.flatMap { $0.isEmpty ? nil : $0 } : nil
     }
@@ -35,7 +37,7 @@ final class AppleAccount {
     func link(_ c: AppleCredential) async throws -> LinkOutcome {
         do {
             _ = try await supabase.auth.linkIdentityWithIdToken(credentials: c.openID)
-            refresh()
+            await refresh()
             Events.log(.appleLinked)
             return .linked
         } catch let error as AuthError where error.errorCode == .identityAlreadyExists {
@@ -50,14 +52,14 @@ final class AppleAccount {
         try await supabase.auth.signInWithIdToken(credentials: c.openID)
         if let previous { await Self.deleteAccount(accessToken: previous) }
         AccountDeletion.clearLocalData(keepDeviceSettings: true)
-        refresh()
+        await refresh()
         Events.log(.appleSwitched)
     }
 
     func signOut() async throws {
         try await supabase.auth.signOut()
         AccountDeletion.clearLocalData(keepDeviceSettings: true)
-        refresh()
+        await refresh()
     }
 
     /// Deletes the replaced account with its own (still valid) token. Best effort: if it fails,
