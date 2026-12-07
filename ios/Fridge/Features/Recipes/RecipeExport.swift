@@ -54,12 +54,13 @@ enum RecipeExport {
         return s
     }
 
-    /// "Per serving: ≈520 kcal · 38 g protein · 41 g carbs · 22 g fat", or nil before nutrition exists.
+    /// "Per serving (approximate): ≈520 kcal · 38 g protein · …", or nil before nutrition exists.
+    /// Always marked approximate (F5.3); ≈ also flags AI-estimated values.
     static func macros(_ r: RecipeAPI.Recipe) -> String? {
         let m = r.macros_per_serving
         guard m.kcal > 0 else { return nil }
         let approx = m.estimated ? "≈" : ""
-        return "Per serving: \(approx)\(Int(m.kcal.rounded())) kcal · \(Int(m.protein_g.rounded())) g protein · " +
+        return "Per serving (approximate): \(approx)\(Int(m.kcal.rounded())) kcal · \(Int(m.protein_g.rounded())) g protein · " +
             "\(Int(m.carbs_g.rounded())) g carbs · \(Int(m.fat_g.rounded())) g fat"
     }
 

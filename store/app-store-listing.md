@@ -49,7 +49,10 @@ Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 
 ## Other fields
 - **Primary category:** Food & Drink. **Secondary:** Lifestyle.
-- **Age rating:** 4+ (every questionnaire answer is "None").
+- **Age rating:** 4+. Answer **None** / **No** to every question, including: unrestricted web
+  access (No: the only links open the privacy and support pages), user-generated content / messaging
+  (No: there's no feed or chat; a shared recipe is only seen by people given its link), gambling,
+  contests and medical treatment information (No).
 - **Support URL:** https://fridge-share.fridge-app.workers.dev/support (FAQ + contact email fridgefoodscanner@gmail.com)
 - **Privacy policy URL:** https://fridge-share.fridge-app.workers.dev/privacy
 - **Copyright:** 2026 <your name>
@@ -70,3 +73,26 @@ Required sizes: 6.9" (iPhone 16 Pro Max) and 6.5". Suggested five, each with a o
 3. Recipe ideas: "Recipes from what you already have."
 4. Recipe detail: "Know what you have and what's missing."
 5. Shopping list: "Add what's missing, sorted by aisle."
+
+## App Privacy labels (App Store Connect → App Privacy)
+Matches the privacy policy (updated 2026-12-07). **Tracking: No** (no ads, no data brokers, no
+third-party analytics SDKs). "Linked to you" means tied to the account id, even though the account
+is anonymous.
+
+| Data type (Apple's name) | What it is in Spoil Not | Purpose | Linked to you |
+|---|---|---|---|
+| Identifiers → **User ID** | the account id; the Apple user identifier if signed in with Apple | App Functionality | Yes |
+| Purchases → **Purchase History** | subscription plan, renewal date, Apple transaction id | App Functionality | Yes |
+| User Content → **Photos or Videos** | fridge photos, sent to Anthropic to identify food, not stored by the app (Anthropic deletes API inputs within 30 days) | App Functionality | No |
+| User Content → **Other User Content** | pantry, saved and written recipes, shopping list, preferences | App Functionality | Yes |
+| Health & Fitness → **Health** | food allergies the user chooses to enter (used to leave ingredients out of recipes) | App Functionality | Yes |
+| Usage Data → **Product Interaction** | counts of actions (scans, saved recipes, …), no food names or text | Analytics | Yes |
+
+**Not collected:** contact info (no name, email or phone; Sign in with Apple requests neither),
+location (only the time-zone name, which Apple doesn't count as location), contacts, browsing or
+search history, diagnostics (no crash-reporting SDK), financial info (Apple handles payment),
+sensitive info, other data.
+
+Two judgment calls, both made the cautious way: photos are listed although they're only processed
+(Anthropic keeps API inputs up to 30 days, so "not collected" would be hard to defend), and allergies
+are listed as Health rather than only as "Other User Content".

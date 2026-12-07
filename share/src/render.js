@@ -99,7 +99,7 @@ export function recipePage(r, { url, image, appName = "Spoil Not" } = {}) {
         <div><b>${Math.round(m.protein_g)} g</b><span>protein</span></div>
         <div><b>${Math.round(m.carbs_g)} g</b><span>carbs</span></div>
         <div><b>${Math.round(m.fat_g)} g</b><span>fat</span></div>
-      </div><p class="note">Per serving${m.estimated ? ", approximate" : ""}.</p>`
+      </div><p class="note">Per serving, approximate.</p>`
     : "";
   const steps = (r.steps ?? []).map((s) => `<li>${esc(String(s).replace(STEP_NUMBER, ""))}</li>`).join("");
   const ingredients = (r.ingredients ?? []).map((i) => `<li>${esc(ingredientLine(i))}</li>`).join("");

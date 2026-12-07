@@ -89,21 +89,11 @@ struct SharedRecipe: Decodable, Equatable {
     }
 }
 
-/// Share links: `https://<share host>/r/<token>` (Universal Links once the app has the
-/// Associated Domains entitlement), and `com.barryxyz.spoilnot://r/<token>` for testing on
-/// builds without it.
+/// Share links: `https://<share host>/r/<token>`, opened through Universal Links.
 enum SharedLink {
-    static let scheme = "com.barryxyz.spoilnot"
-
     static func token(from url: URL, shareHost: String? = AppConfig.shareBaseURL?.host) -> String? {
-        let parts: [String]
-        if url.scheme == scheme {
-            parts = [url.host ?? ""] + url.pathComponents.filter { $0 != "/" }
-        } else if url.scheme == "https", let shareHost, url.host?.lowercased() == shareHost.lowercased() {
-            parts = url.pathComponents.filter { $0 != "/" }
-        } else {
-            return nil
-        }
+        guard url.scheme == "https", let shareHost, url.host?.lowercased() == shareHost.lowercased() else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
         guard parts.count == 2, parts[0] == "r", isToken(parts[1]) else { return nil }
         return parts[1]
     }

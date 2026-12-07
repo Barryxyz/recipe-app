@@ -11,10 +11,6 @@ final class SharedRecipeTests: XCTestCase {
         XCTAssertEqual(SharedLink.token(from: URL(string: "https://\(host.uppercased())/r/\(token)?x=1")!, shareHost: host), token)
     }
 
-    func testAppSchemeLink() {
-        XCTAssertEqual(SharedLink.token(from: URL(string: "com.barryxyz.spoilnot://r/\(token)")!, shareHost: host), token)
-    }
-
     func testOtherLinksAreIgnored() {
         let bad = [
             "https://evil.example/r/\(token)",
@@ -23,7 +19,7 @@ final class SharedRecipeTests: XCTestCase {
             "https://\(host)/r/\(token)/extra",
             "https://\(host)/x/\(token)",
             "https://\(host)/r/AbCdEfGhIjKlMnOpQrSt-1",
-            "com.barryxyz.spoilnot://x/\(token)",
+            "com.barryxyz.spoilnot://r/\(token)",
             "other://r/\(token)",
         ]
         for s in bad { XCTAssertNil(SharedLink.token(from: URL(string: s)!, shareHost: host), s) }

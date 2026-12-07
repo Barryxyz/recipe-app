@@ -41,7 +41,7 @@ final class RecipeExportTests: XCTestCase {
         1. Step number 1 of the method, with enough words to fill a line.
         2. Step number 2 of the method, with enough words to fill a line.
 
-        Per serving: ≈520 kcal · 38 g protein · 41 g carbs · 22 g fat
+        Per serving (approximate): ≈520 kcal · 38 g protein · 41 g carbs · 22 g fat
         \(RecipeExport.safetyLine)
         \(RecipeExport.allergenLine)
         """)

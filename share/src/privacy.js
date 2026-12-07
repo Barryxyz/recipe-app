@@ -4,7 +4,7 @@
 import { esc } from "./render.js";
 
 export const CONTACT = "fridgefoodscanner@gmail.com";
-export const UPDATED = "November 14, 2026";
+export const UPDATED = "December 7, 2026";
 
 export function privacyBody() {
   return `
@@ -17,6 +17,9 @@ This page explains what it stores, what it sends to other services, and how to d
 <h2>Your account</h2>
 <p>You don't sign up with an email, name or phone number. The app creates an anonymous account
 on your device the first time it opens. We don't know who you are.</p>
+<p>You can choose to <b>Sign in with Apple</b>, so your data comes back if you reinstall the app or
+switch phones. Apple then gives us an identifier for your Apple ID that only works with this app.
+We don't ask Apple for your name or email address.</p>
 
 <h2>What we store</h2>
 <ul>
@@ -62,7 +65,8 @@ You can stop sharing at any time and the link stops working.</p>
 
 <h2>Deleting your data</h2>
 <p>In the app, go to <b>Settings → Delete account</b>. This permanently deletes your account and
-everything in it straight away, and any shared links stop working. Deleting the app alone doesn't
+everything in it straight away, and any shared links stop working. If you used Sign in with Apple,
+the app's access to your Apple ID is revoked too. Deleting the app alone doesn't
 delete your account. A subscription isn't cancelled by deleting your account: cancel it in your
 iPhone's Settings → Apple ID → Subscriptions. If you're subscribed, we keep only Apple's transaction id
 for that subscription (nothing else), so it can move to a new account if you keep using the app.</p>

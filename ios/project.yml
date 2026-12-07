@@ -54,11 +54,6 @@ targets:
         SupabaseURL: $(SUPABASE_URL)
         SupabaseKey: $(SUPABASE_KEY)
         ShareBaseURL: $(SHARE_BASE_URL)
-        # F4.3: opens share links on builds without Universal Links (testing).
-        CFBundleURLTypes:
-          - CFBundleURLName: com.barryxyz.spoilnot.share
-            CFBundleURLSchemes:
-              - com.barryxyz.spoilnot
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.barryxyz.spoilnot
