@@ -1,4 +1,3 @@
-import AuthenticationServices
 import SwiftUI
 
 /// F1.7: four short, skippable screens. Skip saves what's been chosen so far and finishes.
@@ -123,10 +122,6 @@ enum OnboardingState {
 /// first screen, so the phone has no data yet: an existing account is switched to without asking.
 private struct RestoreWithApple: View {
     @State private var account = AppleAccount.shared
-    @State private var nonce = AppleSignIn.newNonce()
-    @State private var working = false
-    @State private var error: String?
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -135,33 +130,8 @@ private struct RestoreWithApple: View {
                     .foregroundStyle(.green)
             } else {
                 Text("Used Spoil Not before?").font(.subheadline.weight(.semibold))
-                SignInWithAppleButton(.signIn) { request in
-                    nonce = AppleSignIn.newNonce()
-                    AppleSignIn.configure(request, nonce: nonce)
-                } onCompletion: { result in
-                    Task { await completed(result) }
-                }
-                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: 44)
-                .disabled(working)
-                .overlay { if working { ProgressView() } }
+                AppleLinkButton(askBeforeSwitching: false)
             }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-        }
-    }
-
-    private func completed(_ result: Result<ASAuthorization, Error>) async {
-        working = true
-        defer { working = false }
-        error = nil
-        do {
-            let credential = try AppleSignIn.credential(from: try result.get(), nonce: nonce)
-            if case .belongsToAnotherAccount(let c) = try await account.link(credential) {
-                try await account.switchTo(c)
-            }
-        } catch where AppleSignIn.isCancel(error) {
-        } catch {
-            self.error = "Couldn't sign in with Apple. Check your connection and try again."
         }
     }
 }

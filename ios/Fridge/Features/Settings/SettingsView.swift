@@ -1,4 +1,3 @@
-import AuthenticationServices
 import SwiftUI
 
 /// Settings: Food preferences (F1.7), Expiry defaults (F1.6) and About.
@@ -9,6 +8,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !AppleAccount.shared.isLinked { KeepDataBanner() }
                 Section {
                     NavigationLink { FoodPrefsView(user: user) } label: {
                         Label("Food preferences", systemImage: "fork.knife")
@@ -28,7 +28,7 @@ struct SettingsView: View {
                     .foregroundStyle(.primary)
                 }
 
-                AccountSection()
+                if AppleAccount.shared.isLinked { AccountSection() }
                 PrivacySection()
                 DeleteAccountSection()
 
@@ -199,91 +199,6 @@ struct ExpiryRemindersSection: View {
             Text("At most one a day, listing what's about to expire. Seasonings & staples aren't included.")
         }
         .task { if reminders.enabled { blocked = !(await reminders.systemAllows()) } }
-    }
-}
-
-/// F0.2: Sign in with Apple keeps the account across reinstalls and phones.
-struct AccountSection: View {
-    @State private var account = AppleAccount.shared
-    @State private var nonce = AppleSignIn.newNonce()
-    @State private var working = false
-    @State private var pendingSwitch: AppleCredential?
-    @State private var confirmSignOut = false
-    @State private var error: String?
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Section {
-            if account.isLinked {
-                LabeledContent {
-                    if let email = account.email { Text(email).lineLimit(1).truncationMode(.middle) }
-                } label: { Label("Signed in with Apple", systemImage: "apple.logo") }
-                Button { confirmSignOut = true } label: {
-                    Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-                }
-                    .disabled(working)
-                    .needsInternet()
-            } else {
-                SignInWithAppleButton(.signIn) { request in
-                    nonce = AppleSignIn.newNonce()
-                    AppleSignIn.configure(request, nonce: nonce)
-                } onCompletion: { result in
-                    Task { await completed(result) }
-                }
-                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: 44)
-                .disabled(working)
-                .needsInternet()
-            }
-        } header: {
-            Text("Account")
-        } footer: {
-            Text(account.isLinked
-                 ? "Your pantry, recipes and settings are saved to your Apple ID. Sign in with Apple on a new phone or after reinstalling to get them back."
-                 : "Sign in with Apple to keep your pantry and recipes if you reinstall the app or switch phones. Your Apple ID isn't shared with anyone.")
-        }
-        .confirmationDialog("Use your other account?", isPresented: Binding(
-            get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } }), titleVisibility: .visible) {
-            Button("Switch accounts", role: .destructive) {
-                if let c = pendingSwitch { Task { await switchTo(c) } }
-            }
-        } message: {
-            Text("This Apple ID already has a Spoil Not account. Switching signs in to it and deletes what's on this phone now: its pantry, recipes and shopping list.")
-        }
-        .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("Sign out") { Task { await signOut() } }
-        } message: {
-            Text("Your data stays saved to your Apple ID. This phone starts fresh until you sign in again.")
-        }
-        .alert("Sign in with Apple", isPresented: .constant(error != nil)) {
-            Button("OK") { error = nil }
-        } message: { Text(error ?? "") }
-    }
-
-    private func completed(_ result: Result<ASAuthorization, Error>) async {
-        working = true
-        defer { working = false }
-        do {
-            let credential = try AppleSignIn.credential(from: try result.get(), nonce: nonce)
-            if case .belongsToAnotherAccount(let c) = try await account.link(credential) { pendingSwitch = c }
-        } catch where AppleSignIn.isCancel(error) {
-        } catch {
-            self.error = "Couldn't sign in with Apple. Check your connection and try again."
-        }
-    }
-
-    private func switchTo(_ c: AppleCredential) async {
-        working = true
-        defer { working = false }
-        do { try await account.switchTo(c) }
-        catch { self.error = "Couldn't switch accounts. Nothing was changed. Try again." }
-    }
-
-    private func signOut() async {
-        working = true
-        defer { working = false }
-        do { try await account.signOut() }
-        catch { self.error = "Couldn't sign out. Check your connection and try again." }
     }
 }
 

@@ -18,9 +18,11 @@ enum RecipeCreator {
             for try await (i, id) in group { d.ingredients[i].ingredientId = id }
         }
         struct Params: Encodable { let recipe: RecipeEditDraft.Payload }
-        return try await supabase.schema("app")
+        let id: UUID = try await supabase.schema("app")
             .rpc("save_recipe", params: Params(recipe: d.payload(source: source)))
             .execute().value
+        await AppleNudge.noteRecipeSaved()
+        return id
     }
 
     /// The catalog id for a name, or a custom ingredient's id.

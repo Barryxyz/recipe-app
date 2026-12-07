@@ -48,7 +48,9 @@ enum SavedRecipesAPI {
     /// Saves a generated recipe with its ingredients in one transaction; returns the new id.
     static func save(_ recipe: RecipeAPI.Recipe) async throws -> UUID {
         struct Params: Encodable { let recipe: RecipeAPI.Recipe }
-        return try await app.rpc("save_recipe", params: Params(recipe: recipe)).execute().value
+        let id: UUID = try await app.rpc("save_recipe", params: Params(recipe: recipe)).execute().value
+        await AppleNudge.noteRecipeSaved()
+        return id
     }
 
     static func get(_ id: UUID) async throws -> SavedRecipe {

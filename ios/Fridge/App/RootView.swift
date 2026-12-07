@@ -35,6 +35,7 @@ private struct ReadyView: View {
     @State private var tab: AppTab = .pantry
     @Environment(\.scenePhase) private var scenePhase
     private var reminders = ExpiryReminders.shared
+    private var nudge = AppleNudge.shared
 
     init(user: AppUser) {
         self.user = user
@@ -74,6 +75,13 @@ private struct ReadyView: View {
                 if phase == .background { BackgroundRefresh.schedule(); Events.flush() }
             }
             .onChange(of: reminders.openPantryRequest) { _, _ in tab = .pantry }
+            // F0.2: the one-time Sign in with Apple reminder, between screens only.
+            .onChange(of: tab) { _, _ in nudge.check() }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { nudge.check() } }
+            .sheet(isPresented: Binding(
+                get: { nudge.presented && onboardingChecked && !showOnboarding && links.pending == nil
+                    && !SubscriptionStore.shared.showPaywall },
+                set: { nudge.presented = $0 })) { KeepDataSheet() }
             .sheet(isPresented: Binding(get: { SubscriptionStore.shared.showPaywall },
                                         set: { SubscriptionStore.shared.showPaywall = $0 })) { PaywallView() }
             .alert("Get a heads-up before food expires?", isPresented: Binding(
