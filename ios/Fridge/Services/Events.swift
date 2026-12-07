@@ -20,6 +20,8 @@ enum Events {
         case shoppingItemsAdded = "shopping_items_added"
         case shareCreated = "share_created"
         case sharedRecipeOpened = "shared_recipe_opened"
+        case appleLinked = "apple_linked"
+        case appleSwitched = "apple_switched"
     }
 
     private struct Row: Encodable {

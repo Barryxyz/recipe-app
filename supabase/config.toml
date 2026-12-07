@@ -449,6 +449,13 @@ verify_jwt = false
 import_map = "./functions/generate-recipes/deno.json"
 entrypoint = "./functions/generate-recipes/index.ts"
 
+# F0.2: revokes Sign in with Apple tokens before Delete account (JWT checked in code).
+[functions.apple-revoke]
+enabled = true
+verify_jwt = false
+import_map = "./functions/apple-revoke/deno.json"
+entrypoint = "./functions/apple-revoke/index.ts"
+
 # F0.6: records a verified subscription for the signed-in user (JWT checked in code).
 [functions.verify-subscription]
 enabled = true

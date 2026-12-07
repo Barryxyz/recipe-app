@@ -29,6 +29,9 @@ targets:
       properties:
         com.apple.developer.associated-domains:
           - applinks:fridge-share.fridge-app.workers.dev
+        # F0.2: Sign in with Apple.
+        com.apple.developer.applesignin:
+          - Default
     info:
       path: Fridge/Info.plist
       properties:

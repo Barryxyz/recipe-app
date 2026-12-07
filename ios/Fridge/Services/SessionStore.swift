@@ -38,6 +38,7 @@ final class SessionStore {
                 .execute()
                 .value
             state = .ready(user)
+            AppleAccount.shared.refresh()
             await saveTimeZone(userId: user.id)
         } catch {
             state = .offline(SessionErrorPolicy.message(for: error))
@@ -56,11 +57,24 @@ final class SessionStore {
             .execute()
     }
 
-    /// Restarts from first launch if the session ends (e.g. deleted on another device).
+    /// Restarts from first launch if the session ends (e.g. deleted on another device), and
+    /// reloads when a different account signs in (Sign in with Apple on a reinstall).
     func observeAuthChanges() async {
-        for await (event, _) in supabase.auth.authStateChanges where event == .signedOut {
-            await start()
+        for await (event, session) in supabase.auth.authStateChanges {
+            switch event {
+            case .signedOut:
+                await start()
+            case .signedIn where !isStarting && session?.user.id != currentUserId:
+                await start()
+            default:
+                break
+            }
         }
+    }
+
+    private var currentUserId: UUID? {
+        if case .ready(let user) = state { return user.id }
+        return nil
     }
 
     private func currentOrNewSession() async throws -> Session {
