@@ -118,8 +118,9 @@ enum OnboardingState {
     }
 }
 
-/// F0.2: on a reinstall or a new phone, Sign in with Apple brings the account back. This is the
-/// first screen, so the phone has no data yet: an existing account is switched to without asking.
+/// F0.2: encourages everyone to Sign in with Apple (optional). For new users it links the new
+/// account; on a reinstall or a new phone it brings the old account back. This is the first
+/// screen, so the phone has no data yet: an existing account is switched to without asking.
 private struct RestoreWithApple: View {
     @State private var account = AppleAccount.shared
 
@@ -129,8 +130,16 @@ private struct RestoreWithApple: View {
                 Label("Signed in with Apple", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
-                Text("Used Spoil Not before?").font(.subheadline.weight(.semibold))
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Keep your pantry safe").font(.subheadline.weight(.semibold))
+                        Text("Sign in with Apple so your pantry and recipes are saved if you switch phones or reinstall. Used Spoil Not before? This brings your data back.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } icon: { Image(systemName: "lock.shield").foregroundStyle(.tint) }
                 AppleLinkButton(askBeforeSwitching: false)
+                Text("Optional. You can also do this later in Settings.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
