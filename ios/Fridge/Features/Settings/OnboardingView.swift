@@ -133,7 +133,7 @@ private struct RestoreWithApple: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Keep your pantry safe").font(.subheadline.weight(.semibold))
-                        Text("Sign in with Apple so your pantry and recipes are saved if you switch phones or reinstall. Used Spoil Not before? This brings your data back.")
+                        Text("Sign in with Apple to save your pantry and recipes, and get them back if you switch phones or reinstall.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 } icon: { Image(systemName: "lock.shield").foregroundStyle(.tint) }
