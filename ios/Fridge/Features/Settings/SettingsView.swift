@@ -218,7 +218,9 @@ struct AccountSection: View {
                 LabeledContent {
                     if let email = account.email { Text(email).lineLimit(1).truncationMode(.middle) }
                 } label: { Label("Signed in with Apple", systemImage: "apple.logo") }
-                Button("Sign out") { confirmSignOut = true }
+                Button { confirmSignOut = true } label: {
+                    Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                }
                     .disabled(working)
                     .needsInternet()
             } else {
