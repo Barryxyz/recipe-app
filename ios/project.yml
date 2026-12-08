@@ -36,7 +36,7 @@ targets:
       path: Fridge/Info.plist
       properties:
         CFBundleDisplayName: Spoil Not
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: "1.0"
         # Build number: scripts/upload-testflight.sh sets a timestamp (must rise with every upload).
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Only standard HTTPS encryption: no export compliance question on each upload.
