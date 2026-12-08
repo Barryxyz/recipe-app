@@ -55,7 +55,7 @@ Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
   contests and medical treatment information (No).
 - **Support URL:** https://fridge-share.fridge-app.workers.dev/support (FAQ + contact email fridgefoodscanner@gmail.com)
 - **Privacy policy URL:** https://fridge-share.fridge-app.workers.dev/privacy
-- **Copyright:** 2026 <your name>
+- **Copyright:** 2026 Barry Chin
 
 ## App Review notes (draft)
 ```
