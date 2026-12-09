@@ -100,10 +100,11 @@ struct AccountSection: View {
         Section {
             LabeledContent {
                 if let email = account.email { Text(email).lineLimit(1).truncationMode(.middle) }
-            } label: { Label("Signed in with Apple", systemImage: "apple.logo") }
+            } label: { SettingsRow("Signed in with Apple", icon: "apple.logo", color: .black) }
             Button { confirmSignOut = true } label: {
-                Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                SettingsRow("Sign out", icon: "rectangle.portrait.and.arrow.right", color: .gray)
             }
+            .foregroundStyle(.primary)
             .disabled(working)
             .needsInternet()
         } header: {

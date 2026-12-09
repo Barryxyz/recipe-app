@@ -11,10 +11,10 @@ struct SettingsView: View {
                 if !AppleAccount.shared.isLinked { KeepDataBanner() }
                 Section {
                     NavigationLink { FoodPrefsView(user: user) } label: {
-                        Label("Food preferences", systemImage: "fork.knife")
+                        SettingsRow("Food preferences", icon: "fork.knife", color: .orange)
                     }
                     NavigationLink { ExpiryDefaultsView() } label: {
-                        Label("Expiry defaults", systemImage: "calendar.badge.clock")
+                        SettingsRow("Expiry defaults", icon: "calendar.badge.clock", color: .blue)
                     }
                 }
                 ExpiryRemindersSection()
@@ -29,8 +29,6 @@ struct SettingsView: View {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")
                     LabeledContent("Account", value: AppleAccount.shared.isLinked ? "Apple" : "Anonymous")
                     LabeledContent("User", value: user.id.uuidString.prefix(8) + "…")
-                    LabeledContent("Household", value: user.householdId.uuidString.prefix(8) + "…")
-                    LabeledContent("Server", value: AppConfig.supabaseURL.host ?? "?")
                 }
             }
             .navigationTitle("Settings")
@@ -159,9 +157,9 @@ struct ExpiryRemindersSection: View {
 
     var body: some View {
         Section {
-            Toggle("Daily reminder", isOn: Binding(get: { reminders.enabled }, set: { on in
+            Toggle(isOn: Binding(get: { reminders.enabled }, set: { on in
                 if on { Task { blocked = !(await reminders.turnOn()) } } else { reminders.enabled = false }
-            }))
+            })) { SettingsRow("Daily reminder", icon: "bell.fill", color: .red) }
             if blocked {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Notifications are off for Spoil Not in iOS Settings.").font(.footnote).foregroundStyle(.secondary)
@@ -215,38 +213,30 @@ struct SubscriptionSection: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                    } icon: { Image(systemName: "sparkles") }
+                    } icon: { SettingsIcon("sparkles", color: .accentColor) }
                 }
-                Button { manage = true } label: { Label("Manage subscription", systemImage: "creditcard") }
+                Button { manage = true } label: { SettingsRow("Manage subscription", icon: "creditcard.fill", color: .green) }
+                    .foregroundStyle(.primary)
             }
             .manageSubscriptionsSheet(isPresented: $manage)
         } else {
             Section {
                 Button { store.showPaywall = true } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "sparkles")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Get Spoil Not Premium").font(.headline)
-                            Text("Scan your fridge and get recipe ideas").font(.subheadline).foregroundStyle(.secondary)
-                        }
+                    HStack {
+                        SettingsRow("Spoil Not Premium", icon: "sparkles", color: .accentColor)
                         Spacer(minLength: 8)
                         Text("See plans")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(Capsule().fill(Color.accentColor))
                     }
-                    .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows the subscription plans")
             } footer: {
-                Text("Your pantry, recipes, shopping list and reminders stay free.")
+                Text("Scanning and recipe ideas. Your pantry, recipes, shopping list and reminders stay free.")
             }
         }
     }
@@ -259,10 +249,11 @@ struct PrivacySection: View {
     var body: some View {
         Section {
             Toggle(isOn: Binding(get: { consent.granted }, set: { consent.granted = $0 })) {
-                Label("Use AI features", systemImage: "sparkles.rectangle.stack")
+                SettingsRow("Use AI features", icon: "wand.and.stars", color: .purple)
             }
             if let url = AppConfig.privacyURL {
-                Link(destination: url) { Label("Privacy policy", systemImage: "hand.raised") }
+                Link(destination: url) { SettingsRow("Privacy policy", icon: "hand.raised.fill", color: .blue) }
+                    .foregroundStyle(.primary)
             }
         } header: {
             Text("Privacy")
@@ -284,7 +275,7 @@ struct DeleteAccountSection: View {
         Section {
             Button(role: .destructive) { confirming = true } label: {
                 HStack {
-                    Label("Delete account", systemImage: "trash")
+                    SettingsRow("Delete account", icon: "trash.fill", color: .red)
                     if deleting { Spacer(); ProgressView() }
                 }
             }
@@ -334,5 +325,33 @@ struct DeleteAccountSection: View {
         }
         do { try await AccountDeletion.deleteEverything(appleAuthorizationCode: code) }
         catch { self.error = "Nothing was deleted. Check your connection and try again." }
+    }
+}
+
+/// iOS Settings style: a white symbol on a small colored tile.
+struct SettingsIcon: View {
+    let name: String
+    let color: Color
+    init(_ name: String, color: Color) { self.name = name; self.color = color }
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 28, height: 28)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(color))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A Settings row label with its colored tile.
+struct SettingsRow: View {
+    let title: String
+    let icon: String
+    let color: Color
+    init(_ title: String, icon: String, color: Color) { self.title = title; self.icon = icon; self.color = color }
+
+    var body: some View {
+        Label { Text(title) } icon: { SettingsIcon(icon, color: color) }
     }
 }
