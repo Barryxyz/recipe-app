@@ -93,6 +93,7 @@ struct FoodPrefsView: View {
 /// Changing a default doesn't change items already in the pantry.
 struct ExpiryDefaultsView: View {
     @State private var defaults: [PrefsAPI.ExpiryDefault] = []
+    @FocusState private var focused: PrefsAPI.ExpiryDefault.ID?
     @State private var loaded = false
     @State private var error: String?
 
@@ -104,14 +105,7 @@ struct ExpiryDefaultsView: View {
                                        description: Text("When you change an item's date, turn on \u{201C}Always use N days\u{201D} to save one."))
             }
             ForEach($defaults) { $d in
-                Stepper(value: $d.days, in: 0...3650) {
-                    VStack(alignment: .leading) {
-                        Text(d.name)
-                        Text("\(d.location.title) · \(d.days) day\(d.days == 1 ? "" : "s")")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .onChange(of: d.days) { _, _ in Task { await update(d) } }
+                ExpiryDefaultRow(item: $d, focused: $focused) { saved in Task { await update(saved) } }
             }
             .onDelete { offsets in Task { await delete(offsets) } }
             if loaded && !defaults.isEmpty {
@@ -121,6 +115,12 @@ struct ExpiryDefaultsView: View {
             }
         }
         .navigationTitle("Expiry defaults")
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { focused = nil }
+            }
+        }
         .overlay { if !loaded { ProgressView() } }
         .alert("Something went wrong", isPresented: .constant(error != nil)) {
             Button("OK") { error = nil }
@@ -190,6 +190,52 @@ struct ExpiryRemindersSection: View {
             Text("At most one a day, listing what's about to expire. Seasonings & staples aren't included.")
         }
         .task { if reminders.enabled { blocked = !(await reminders.systemAllows()) } }
+    }
+}
+
+/// One expiry default: the number of days is typed in (0–3650), saved when the field loses
+/// focus or Done is tapped. An empty or invalid entry goes back to the saved value.
+private struct ExpiryDefaultRow: View {
+    @Binding var item: PrefsAPI.ExpiryDefault
+    var focused: FocusState<PrefsAPI.ExpiryDefault.ID?>.Binding
+    let save: (PrefsAPI.ExpiryDefault) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                Text(item.location.title).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            TextField("0", text: $text)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 64)
+                .padding(.vertical, 6).padding(.horizontal, 8)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(.tertiarySystemFill)))
+                .focused(focused, equals: item.id)
+                .accessibilityLabel("Days for \(item.name)")
+            Text(item.days == 1 ? "day" : "days").foregroundStyle(.secondary).frame(width: 36, alignment: .leading)
+        }
+        .onAppear { text = String(item.days) }
+        .onChange(of: text) { _, new in
+            let digits = String(new.filter(\.isNumber).prefix(4))
+            if digits != new { text = digits }
+        }
+        .onChange(of: focused.wrappedValue) { old, _ in
+            if old == item.id { commit() }
+        }
+        .onDisappear { if focused.wrappedValue == item.id { commit() } }
+    }
+
+    private func commit() {
+        guard let days = Int(text), (0...3650).contains(days) else { text = String(item.days); return }
+        text = String(days)
+        guard days != item.days else { return }
+        item.days = days
+        save(item)
     }
 }
 

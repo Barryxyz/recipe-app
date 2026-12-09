@@ -102,3 +102,10 @@ Deno.test("the Web Crypto check is used only when Apple's library can't run here
     "VERIFICATION_FAILURE",
   );
 });
+
+Deno.test("a subscription moves only from a deleted or anonymous account", async () => {
+  const { mayMoveFrom } = await import("./subscriptions.ts");
+  assertEquals(mayMoveFrom({ exists: false, anonymous: false }), true);
+  assertEquals(mayMoveFrom({ exists: true, anonymous: true }), true);
+  assertEquals(mayMoveFrom({ exists: true, anonymous: false }), false);
+});

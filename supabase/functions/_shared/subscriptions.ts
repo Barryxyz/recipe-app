@@ -260,20 +260,57 @@ export async function status(admin: SupabaseClient, userId: string) {
 // ---------------------------------------------------------------- after Delete account
 
 /**
- * Whether this account may use a subscription whose appAccountToken names another account:
- * "owned" when it was already moved here, "released" when its account was deleted
- * (app.released_subscriptions, written by app.delete_my_account), else null.
+ * Whether a subscription may move away from the account that holds it (or that bought it):
+ * only from an account that no longer exists or is still anonymous. An anonymous account can't
+ * be signed back into after a reinstall, so its subscription would otherwise be stranded; an
+ * account signed in with Apple keeps its subscription (that person signs in to use it).
  */
-export async function claim(admin: SupabaseClient, userId: string, originalTransactionId: string):
-  Promise<"owned" | "released" | null> {
+export function mayMoveFrom(holder: { exists: boolean; anonymous: boolean }): boolean {
+  return !holder.exists || holder.anonymous;
+}
+
+async function holder(admin: SupabaseClient, id: string): Promise<{ exists: boolean; anonymous: boolean }> {
+  const { data, error } = await admin.auth.admin.getUserById(id);
+  if (error) {
+    if ((error as { status?: number }).status === 404) return { exists: false, anonymous: false };
+    throw error;
+  }
+  if (!data.user) return { exists: false, anonymous: false };
+  const signedIn = (data.user.identities ?? []).some((i) => i.provider !== "anonymous");
+  return { exists: true, anonymous: Boolean(data.user.is_anonymous) && !signedIn };
+}
+
+/**
+ * Whether this account may use a subscription whose appAccountToken names another account:
+ * "owned" when it was already moved here; "released" when its account was deleted through
+ * Delete account (app.released_subscriptions); "moved" when the account holding it, or the one
+ * that bought it, is gone or anonymous (mayMoveFrom), in which case that account loses it; else null.
+ */
+export async function claim(
+  admin: SupabaseClient,
+  userId: string,
+  originalTransactionId: string,
+  boughtBy?: string,
+): Promise<"owned" | "released" | "moved" | null> {
   const { data: owner, error } = await admin.schema("app").from("users").select("id")
     .eq("original_transaction_id", originalTransactionId).maybeSingle();
   if (error) throw error;
-  if (owner) return owner.id === userId ? "owned" : null;
+  if (owner) {
+    if (owner.id === userId) return "owned";
+    if (!mayMoveFrom(await holder(admin, owner.id))) return null;
+    const { error: e } = await admin.schema("app").from("users").update({
+      subscription_product: null, subscription_expires_at: null, subscription_environment: null,
+      original_transaction_id: null, subscription_updated_at: null,
+    }).eq("id", owner.id);
+    if (e) throw e;
+    return "moved";
+  }
   const { data: released, error: e2 } = await admin.schema("app").from("released_subscriptions")
     .select("original_transaction_id").eq("original_transaction_id", originalTransactionId).maybeSingle();
   if (e2) throw e2;
-  return released ? "released" : null;
+  if (released) return "released";
+  if (boughtBy && boughtBy !== userId && mayMoveFrom(await holder(admin, boughtBy))) return "moved";
+  return null;
 }
 
 /** Once claimed, the subscription belongs to the new account (the unique index guards races). */

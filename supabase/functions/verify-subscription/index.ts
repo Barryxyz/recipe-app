@@ -21,14 +21,14 @@ export default {
     try {
       const tx = await verifyApple(claimedEnvironment(jws), (v) => v.verifyAndDecodeTransaction(jws));
       let access: Access;
-      let claimed: "owned" | "released" | null = null;
+      let claimed: "owned" | "released" | "moved" | null = null;
       try {
         access = accessFrom(tx, userId);
       } catch (e) {
-        // Bought on an account that was deleted since (Delete account keeps the subscription
-        // claimable once), or already moved to this account.
+        // Bought on another account: one deleted since (Delete account keeps the subscription
+        // claimable once), one that's gone or still anonymous (a reinstall), or already moved here.
         if (!(e instanceof SubscriptionError && e.reason === ANOTHER_ACCOUNT) || !tx.originalTransactionId) throw e;
-        claimed = await claim(supabaseAdmin, userId, tx.originalTransactionId);
+        claimed = await claim(supabaseAdmin, userId, tx.originalTransactionId, tx.appAccountToken?.toLowerCase());
         if (!claimed) throw e;
         access = accessFrom(tx, userId, undefined, { transferred: true });
       }
