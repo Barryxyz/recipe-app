@@ -30,15 +30,15 @@ struct AppleLinkButton: View {
         .disabled(working)
         .overlay { if working { ProgressView() } }
         .needsInternet()
-        // A bottom panel like iOS 18's confirmation dialog, on every iOS version (iOS 26 shows
-        // confirmation dialogs as a small bubble on the button).
-        .sheet(isPresented: Binding(get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } })) {
-            ConfirmPanel(
-                title: "Use your other account?",
-                message: "This Apple ID already has a Spoil Not account. Switching signs in to it and deletes what's on this phone now: its pantry, recipes and shopping list.",
-                action: "Switch accounts",
-                onConfirm: { if let c = pendingSwitch { pendingSwitch = nil; Task { await switchTo(c) } } },
-                onCancel: { pendingSwitch = nil })
+        // An alert, not a confirmation dialog: iOS 26 shows those as a small bubble on the button.
+        .alert("Use your other account?", isPresented: Binding(
+            get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } })) {
+            Button("Switch accounts", role: .destructive) {
+                if let c = pendingSwitch { Task { await switchTo(c) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This Apple ID already has a Spoil Not account. Switching signs in to it and deletes what's on this phone now: its pantry, recipes and shopping list.")
         }
         .alert("Sign in with Apple", isPresented: .constant(error != nil)) {
             Button("OK") { error = nil }
@@ -184,47 +184,5 @@ struct KeepDataSheet: View {
         .padding(24)
         .presentationDetents([.medium])
         .onAppear { AppleNudge.shared.markShown() }
-    }
-}
-
-/// A bottom panel with a title, an explanation, one destructive action and Cancel.
-struct ConfirmPanel: View {
-    let title: String
-    let message: String
-    let action: String
-    var onConfirm: () -> Void
-    var onCancel: () -> Void
-    @State private var height: CGFloat = 300
-
-    var body: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 8) {
-                Text(title).font(.headline)
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.vertical, 18).padding(.horizontal, 16)
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemBackground)))
-
-            Button(role: .destructive, action: onConfirm) {
-                Text(action).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-            }
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemBackground)))
-
-            Button(action: onCancel) {
-                Text("Cancel").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-            }
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemBackground)))
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 20)
-        .padding(.bottom, 8)
-        .background(GeometryReader { geo in Color.clear.onAppear { height = geo.size.height } })
-        .presentationDetents([.height(height)])
-        .presentationDragIndicator(.hidden)
     }
 }
