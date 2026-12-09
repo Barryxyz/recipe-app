@@ -30,11 +30,13 @@ struct AppleLinkButton: View {
         .disabled(working)
         .overlay { if working { ProgressView() } }
         .needsInternet()
-        .confirmationDialog("Use your other account?", isPresented: Binding(
-            get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } }), titleVisibility: .visible) {
+        // An alert, not a confirmation dialog: iOS 26 shows those as a small bubble on the button.
+        .alert("Use your other account?", isPresented: Binding(
+            get: { pendingSwitch != nil }, set: { if !$0 { pendingSwitch = nil } })) {
             Button("Switch accounts", role: .destructive) {
                 if let c = pendingSwitch { Task { await switchTo(c) } }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("This Apple ID already has a Spoil Not account. Switching signs in to it and deletes what's on this phone now: its pantry, recipes and shopping list.")
         }
