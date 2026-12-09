@@ -79,7 +79,13 @@ export function describeVerificationError(e: unknown): string {
     const why = cause instanceof Error ? cause.message : cause ? String(cause) : "";
     return `${VerificationStatus[e.status] ?? e.status}${why ? ` (cause: ${why})` : ""}`;
   }
-  return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  if (e instanceof Error) return `${e.name}: ${e.message}`;
+  if (e && typeof e === "object") {
+    // Supabase client errors are plain objects: keep their code and message, not "[object Object]".
+    const o = e as Record<string, unknown>;
+    return [o.code, o.message, o.hint].filter(Boolean).join(": ") || JSON.stringify(o).slice(0, 300);
+  }
+  return String(e);
 }
 
 /** The three checks the functions use; Apple's SignedDataVerifier or the Web Crypto one. */
@@ -239,7 +245,8 @@ export async function store(admin: SupabaseClient, userId: string, a: Access): P
   const { error } = await admin.schema("app").from("users")
     .update(columns(a))
     .eq("id", userId)
-    .or(`subscription_updated_at.is.null,subscription_updated_at.lte.${a.signedAt.toISOString()}`);
+    // The timestamp is quoted: "." and ":" are reserved in PostgREST filter lists.
+    .or(`subscription_updated_at.is.null,subscription_updated_at.lte."${a.signedAt.toISOString()}"`);
   if (error?.code === "23505") return false;      // original_transaction_id is another user's
   if (error) throw error;
   return true;

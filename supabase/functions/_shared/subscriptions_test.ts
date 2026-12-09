@@ -109,3 +109,11 @@ Deno.test("a subscription moves only from a deleted or anonymous account", async
   assertEquals(mayMoveFrom({ exists: true, anonymous: true }), true);
   assertEquals(mayMoveFrom({ exists: true, anonymous: false }), false);
 });
+
+Deno.test("plain-object database errors are described, not [object Object]", async () => {
+  const { describeVerificationError } = await import("./subscriptions.ts");
+  assertEquals(
+    describeVerificationError({ code: "PGRST100", message: "failed to parse logic tree", hint: null }),
+    "PGRST100: failed to parse logic tree",
+  );
+});
