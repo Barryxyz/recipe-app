@@ -19,14 +19,7 @@ struct SettingsView: View {
                 }
                 ExpiryRemindersSection()
 
-                Section {
-                    Button { SubscriptionStore.shared.showPaywall = true } label: {
-                        LabeledContent {
-                            Text(SubscriptionStore.shared.status?.active == true ? "Active" : "Not subscribed")
-                        } label: { Label("Subscription", systemImage: "sparkles") }
-                    }
-                    .foregroundStyle(.primary)
-                }
+                SubscriptionSection()
 
                 if AppleAccount.shared.isLinked { AccountSection() }
                 PrivacySection()
@@ -199,6 +192,63 @@ struct ExpiryRemindersSection: View {
             Text("At most one a day, listing what's about to expire. Seasonings & staples aren't included.")
         }
         .task { if reminders.enabled { blocked = !(await reminders.systemAllows()) } }
+    }
+}
+
+/// F0.6: Premium. Not subscribed: a card that clearly opens the plans. Subscribed: the status,
+/// renewal date and Apple's Manage subscription sheet.
+struct SubscriptionSection: View {
+    @State private var store = SubscriptionStore.shared
+    @State private var manage = false
+
+    var body: some View {
+        if let s = store.status, s.active {
+            Section("Spoil Not Premium") {
+                LabeledContent {
+                    Text("Active").foregroundStyle(.green)
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Premium")
+                            if let until = s.expires_at {
+                                Text("Renews or ends \(until.formatted(date: .abbreviated, time: .omitted))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: { Image(systemName: "sparkles") }
+                }
+                Button { manage = true } label: { Label("Manage subscription", systemImage: "creditcard") }
+            }
+            .manageSubscriptionsSheet(isPresented: $manage)
+        } else {
+            Section {
+                Button { store.showPaywall = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Get Spoil Not Premium").font(.headline)
+                            Text("Scan your fridge and get recipe ideas").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Text("See plans")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Capsule().fill(Color.accentColor))
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows the subscription plans")
+            } footer: {
+                Text("Your pantry, recipes, shopping list and reminders stay free.")
+            }
+        }
     }
 }
 
