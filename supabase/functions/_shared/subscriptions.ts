@@ -8,6 +8,7 @@ import {
   VerificationStatus,
 } from "npm:@apple/app-store-server-library@3.1.0";
 import { APPLE_ROOT_CA, APPLE_ROOT_CA_G3 } from "./apple_roots.ts";
+import { AppleJwsError, verifyAppleJws } from "./apple_jws.ts";
 
 const env = (k: string) => Deno.env.get(k);
 
@@ -45,23 +46,26 @@ function base64url(s: string): Uint8Array {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
+/** Apple Root CA - G3 and Apple Root CA, as DER. */
+export function appleRoots(): Uint8Array[] {
+  return [APPLE_ROOT_CA_G3, APPLE_ROOT_CA].map((b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+}
+
 /**
  * A verifier for one environment. Production needs APP_APPLE_ID (from App Store Connect).
  * Sandbox is what TestFlight and App Review use, so it's always accepted. Xcode (StoreKit
  * testing, signed by a local key and not checked) only with ALLOW_XCODE=true.
- * `online`: also ask Apple whether a certificate was revoked (OCSP), and check certificate
- * dates against now instead of the signing date.
  */
-export function verifierFor(e: AppleEnvironment, { online = true } = {}): SignedDataVerifier {
-  const roots = [Buffer.from(APPLE_ROOT_CA_G3, "base64"), Buffer.from(APPLE_ROOT_CA, "base64")];
+export function verifierFor(e: AppleEnvironment): SignedDataVerifier {
+  const roots = appleRoots().map((r) => Buffer.from(r));
   switch (e) {
     case "Production": {
       const id = Number(env("APP_APPLE_ID"));
       if (!Number.isInteger(id) || id <= 0) throw new SubscriptionError("production not configured (APP_APPLE_ID)");
-      return new SignedDataVerifier(roots, online, Environment.PRODUCTION, BUNDLE_ID, id);
+      return new SignedDataVerifier(roots, true, Environment.PRODUCTION, BUNDLE_ID, id);
     }
     case "Sandbox":
-      return new SignedDataVerifier(roots, online, Environment.SANDBOX, BUNDLE_ID);
+      return new SignedDataVerifier(roots, true, Environment.SANDBOX, BUNDLE_ID);
     case "Xcode":
       if (env("ALLOW_XCODE")?.toLowerCase() !== "true") throw new SubscriptionError("Xcode transactions not allowed");
       return new SignedDataVerifier(roots, false, Environment.XCODE, BUNDLE_ID);
@@ -78,24 +82,84 @@ export function describeVerificationError(e: unknown): string {
   return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
 }
 
+/** The three checks the functions use; Apple's SignedDataVerifier or the Web Crypto one. */
+export type AppleVerifier = Pick<
+  SignedDataVerifier,
+  "verifyAndDecodeTransaction" | "verifyAndDecodeRenewalInfo" | "verifyAndDecodeNotification"
+>;
+
 /**
- * Runs `f` with the online verifier; if that fails (e.g. the revocation check can't reach
- * Apple or parse its answer from the Edge runtime), once more without the online check. The
- * offline check still verifies Apple's signature and certificate chain up to Apple's root.
+ * The same checks as Apple's library without the online revocation step (apple_jws.ts), plus
+ * the bundle id, environment and (production) app id checks the library does.
  */
-export async function verifyApple<T>(e: AppleEnvironment, f: (v: SignedDataVerifier) => Promise<T>): Promise<T> {
+export function webCryptoVerifier(e: AppleEnvironment, roots: Uint8Array[] = appleRoots()): AppleVerifier {
+  const appAppleId = e === "Production" ? Number(env("APP_APPLE_ID")) : undefined;
+  const check = (cond: boolean, what: string) => {
+    if (!cond) throw new AppleJwsError(`wrong ${what}`);
+  };
+  return {
+    // deno-lint-ignore no-explicit-any
+    async verifyAndDecodeTransaction(jws: string): Promise<any> {
+      const p = await verifyAppleJws(jws, roots);
+      check(p.bundleId === BUNDLE_ID, "bundle id");
+      check(p.environment === e, "environment");
+      return p;
+    },
+    // deno-lint-ignore no-explicit-any
+    async verifyAndDecodeRenewalInfo(jws: string): Promise<any> {
+      const p = await verifyAppleJws(jws, roots);
+      check(p.environment === e, "environment");
+      return p;
+    },
+    // deno-lint-ignore no-explicit-any
+    async verifyAndDecodeNotification(jws: string): Promise<any> {
+      const p = await verifyAppleJws(jws, roots);
+      const data = p.data as Record<string, unknown> | undefined;
+      if (data) {
+        check(data.bundleId === BUNDLE_ID, "bundle id");
+        check(data.environment === e, "environment");
+        if (appAppleId !== undefined) check(data.appAppleId === appAppleId, "app id");
+      }
+      return p;
+    },
+  };
+}
+
+/**
+ * Whether Apple's library failed for a reason that isn't about the data: the Edge runtime lacks
+ * a node:crypto feature ("Not implemented"), or Apple's revocation service couldn't be reached.
+ */
+export function libraryUnavailable(err: unknown): boolean {
+  if (!(err instanceof VerificationException)) return /not implemented/i.test(String((err as Error)?.message));
+  const cause = (err as { cause?: unknown }).cause;
+  return err.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE ||
+    /not implemented/i.test(cause instanceof Error ? cause.message : String(cause ?? ""));
+}
+
+/**
+ * Runs `f` with Apple's library (with its online revocation check). Only if the library can't
+ * run here (libraryUnavailable), once more with the Web Crypto verifier.
+ */
+export async function verifyApple<T>(
+  e: AppleEnvironment,
+  f: (v: AppleVerifier) => Promise<T>,
+  verifiers: { primary?: () => AppleVerifier; fallback?: () => AppleVerifier } = {},
+): Promise<T> {
+  const primary = verifiers.primary ?? (() => verifierFor(e));
+  const fallback = verifiers.fallback ?? (() => webCryptoVerifier(e));
   try {
-    return await f(verifierFor(e));
+    return await f(primary());
   } catch (err) {
-    if (e === "Xcode" || err instanceof SubscriptionError) throw err;
-    const online = describeVerificationError(err);
+    if (err instanceof SubscriptionError) throw err;
+    const reason = describeVerificationError(err);
+    if (e === "Xcode" || !libraryUnavailable(err)) throw new SubscriptionError(`verification failed (${reason})`);
     try {
-      const result = await f(verifierFor(e, { online: false }));
-      console.log(JSON.stringify({ fn: "apple-verify", stage: "offline_fallback", online }));
+      const result = await f(fallback());
+      console.log(JSON.stringify({ fn: "apple-verify", stage: "web_crypto_fallback", library: reason }));
       return result;
     } catch (err2) {
       throw new SubscriptionError(
-        `verification failed (online: ${online}; offline: ${describeVerificationError(err2)})`,
+        `verification failed (apple library: ${reason}; web crypto: ${describeVerificationError(err2)})`,
       );
     }
   }

@@ -82,5 +82,23 @@ Deno.test("a forged transaction fails both the online and the offline check", as
   const { verifyApple } = await import("./subscriptions.ts");
   const forged = [{ alg: "ES256", x5c: ["AA", "BB", "CC"] }, { environment: "Sandbox", bundleId: "com.barryxyz.spoilnot" }]
     .map((o) => btoa(JSON.stringify(o)).replace(/=+$/, "")).join(".") + ".sig";
-  await assertRejects(() => verifyApple("Sandbox", (v) => v.verifyAndDecodeTransaction(forged)), SubscriptionError, "offline:");
+  await assertRejects(() => verifyApple("Sandbox", (v) => v.verifyAndDecodeTransaction(forged)), SubscriptionError, "verification failed");
+});
+
+Deno.test("the Web Crypto check is used only when Apple's library can't run here", async () => {
+  const { verifyApple } = await import("./subscriptions.ts");
+  const { VerificationException, VerificationStatus } = await import("npm:@apple/app-store-server-library@3.1.0");
+  const failing = (e: Error) => () => ({ verifyAndDecodeTransaction: () => Promise.reject(e) }) as never;
+  const ok = () => ({ verifyAndDecodeTransaction: () => Promise.resolve({ productId: "p" }) }) as never;
+  const missing = new VerificationException(VerificationStatus.VERIFICATION_FAILURE, new Error("Not implemented: crypto.X509Certificate.prototype.toString"));
+  assertEquals(
+    await verifyApple("Sandbox", (v) => v.verifyAndDecodeTransaction("x"), { primary: failing(missing), fallback: ok }),
+    { productId: "p" },
+  );
+  const forged = new VerificationException(VerificationStatus.VERIFICATION_FAILURE);
+  await assertRejects(
+    () => verifyApple("Sandbox", (v) => v.verifyAndDecodeTransaction("x"), { primary: failing(forged), fallback: ok }),
+    SubscriptionError,
+    "VERIFICATION_FAILURE",
+  );
 });
