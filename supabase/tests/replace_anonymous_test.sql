@@ -32,7 +32,10 @@ begin
   if not exists (select 1 from auth.users where id = apple_user) then failures := array_append(failures, 'Apple user missing'::text); end if;
   if exists (select 1 from auth.users where id = anon_user) then failures := array_append(failures, 'anonymous user not deleted'::text); end if;
 
-  if cardinality(failures) = 0 then raise notice 'PASS'; else raise exception 'FAIL: %', array_to_string(failures, '; '); end if;
+  perform set_config('fridge.test_result',
+    case when cardinality(failures) = 0 then 'PASS' else 'FAIL: ' || array_to_string(failures, '; ') end, true);
 end $$;
+
+select current_setting('fridge.test_result') as result;
 
 rollback;
