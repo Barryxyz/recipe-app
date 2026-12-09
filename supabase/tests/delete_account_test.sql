@@ -84,6 +84,10 @@ begin
     failures := array_append(failures, 'another user''s data was deleted'::text);
   end if;
 
+  perform set_config('role', 'postgres', true);
+  if not has_table_privilege('service_role', 'app.released_subscriptions', 'SELECT, DELETE') then
+    failures := array_append(failures, 'service_role cannot read/clear released_subscriptions'::text);
+  end if;
   perform set_config('fridge.test_result',
     case when cardinality(failures) = 0 then 'PASS'
          else 'FAIL: ' || array_to_string(failures, '; ') end, true);
