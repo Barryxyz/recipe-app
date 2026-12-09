@@ -24,8 +24,13 @@ final class AppleAccount {
     func refresh() async {
         let user = supabase.auth.currentSession == nil ? nil
             : ((try? await supabase.auth.user()) ?? supabase.auth.currentUser)
-        isLinked = user?.identities?.contains { $0.provider == "apple" } ?? false
+        isLinked = user.map(Self.isSignedIn) ?? false
         email = isLinked ? user?.email.flatMap { $0.isEmpty ? nil : $0 } : nil
+    }
+
+    /// Linked to Apple, or no longer anonymous (a saved session can lack the identities list).
+    nonisolated static func isSignedIn(_ user: User) -> Bool {
+        (user.identities?.contains { $0.provider == "apple" } ?? false) || !user.isAnonymous
     }
 
     enum LinkOutcome {
@@ -35,6 +40,11 @@ final class AppleAccount {
     }
 
     func link(_ c: AppleCredential) async throws -> LinkOutcome {
+        // Already signed in (the button showed by mistake): nothing to link or switch.
+        if let user = try? await supabase.auth.user(), Self.isSignedIn(user) {
+            await refresh()
+            return .linked
+        }
         do {
             _ = try await supabase.auth.linkIdentityWithIdToken(credentials: c.openID)
             await refresh()
@@ -46,11 +56,15 @@ final class AppleAccount {
     }
 
     /// Signs in to the account that owns this Apple ID, then deletes the one this phone was
-    /// using. Signing in comes first, so a failure leaves everything as it was.
+    /// using, only if that was a different, anonymous account. Signing in comes first, so a
+    /// failure leaves everything as it was. The server also refuses to delete a non-anonymous
+    /// account this way (`delete_replaced_anonymous_account`).
     func switchTo(_ c: AppleCredential) async throws {
-        let previous = supabase.auth.currentSession?.accessToken
-        try await supabase.auth.signInWithIdToken(credentials: c.openID)
-        if let previous { await Self.deleteAccount(accessToken: previous) }
+        let previous = supabase.auth.currentSession
+        let session = try await supabase.auth.signInWithIdToken(credentials: c.openID)
+        if let previous, Self.shouldDeleteReplaced(previous: previous.user, now: session.user) {
+            await Self.deleteReplacedAccount(accessToken: previous.accessToken)
+        }
         AccountDeletion.clearLocalData(keepDeviceSettings: true)
         await refresh()
         Events.log(.appleSwitched)
@@ -62,10 +76,14 @@ final class AppleAccount {
         await refresh()
     }
 
-    /// Deletes the replaced account with its own (still valid) token. Best effort: if it fails,
-    /// that account is left unused rather than blocking the switch.
-    private static func deleteAccount(accessToken: String) async {
-        var request = URLRequest(url: AppConfig.supabaseURL.appendingPathComponent("rest/v1/rpc/delete_my_account"))
+    nonisolated static func shouldDeleteReplaced(previous: User, now: User) -> Bool {
+        previous.id != now.id && previous.isAnonymous && !isSignedIn(previous)
+    }
+
+    /// Deletes the replaced anonymous account with its own (still valid) token. Best effort: if
+    /// it fails, that account is left unused rather than blocking the switch.
+    private static func deleteReplacedAccount(accessToken: String) async {
+        var request = URLRequest(url: AppConfig.supabaseURL.appendingPathComponent("rest/v1/rpc/delete_replaced_anonymous_account"))
         request.httpMethod = "POST"
         request.setValue(AppConfig.supabaseKey, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
