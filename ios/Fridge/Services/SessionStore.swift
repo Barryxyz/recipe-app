@@ -29,20 +29,39 @@ final class SessionStore {
 
         state = .loading
         do {
-            let session = try await currentOrNewSession()
-            let user: AppUser = try await supabase.schema("app")
-                .from("users")
-                .select("id, household_id, created_at")
-                .eq("id", value: session.user.id)
-                .single()
-                .execute()
-                .value
+            var session = try await currentOrNewSession()
+            var user = try await profile(for: session.user.id)
+            if user == nil {
+                // The stored session belongs to an account that was deleted (its access token
+                // stays valid for up to an hour, and the Keychain outlives a reinstall): start over.
+                try? await supabase.auth.signOut(scope: .local)
+                session = try await supabase.auth.signInAnonymously()
+                user = try await profile(for: session.user.id)
+            }
+            guard let user else { throw SessionError.noProfile }
             state = .ready(user)
             await AppleAccount.shared.refresh()
             await saveTimeZone(userId: user.id)
         } catch {
             state = .offline(SessionErrorPolicy.message(for: error))
         }
+    }
+
+    enum SessionError: LocalizedError {
+        case noProfile
+        var errorDescription: String? { "Your account couldn't be set up." }
+    }
+
+    /// The account's app.users row; nil when there's none (a deleted account).
+    private func profile(for id: UUID) async throws -> AppUser? {
+        let rows: [AppUser] = try await supabase.schema("app")
+            .from("users")
+            .select("id, household_id, created_at")
+            .eq("id", value: id)
+            .limit(1)
+            .execute()
+            .value
+        return rows.first
     }
 
     /// Expiry dates are end-of-day in the user's timezone (F1.6), so the server needs it.
