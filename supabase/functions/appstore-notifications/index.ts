@@ -5,7 +5,7 @@
 // retrying; 400 for anything that doesn't verify.
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
-import { accessFrom, claimedEnvironment, ownerOf, store, SubscriptionError, verifierFor } from "../_shared/subscriptions.ts";
+import { accessFrom, claimedEnvironment, ownerOf, store, SubscriptionError, verifyApple } from "../_shared/subscriptions.ts";
 
 const log = (o: Record<string, unknown>) => console.log(JSON.stringify({ fn: "appstore-notifications", ...o }));
 
@@ -21,16 +21,18 @@ Deno.serve(async (req) => {
 
   try {
     const envName = claimedEnvironment(signedPayload, (p) => (p.data as Record<string, unknown>)?.environment);
-    const verifier = verifierFor(envName);
-    const n = await verifier.verifyAndDecodeNotification(signedPayload);
+    const { n, tx, renewal } = await verifyApple(envName, async (verifier) => {
+      const n = await verifier.verifyAndDecodeNotification(signedPayload);
+      const signedTx = n.data?.signedTransactionInfo;
+      const tx = signedTx ? await verifier.verifyAndDecodeTransaction(signedTx) : null;
+      const renewal = n.data?.signedRenewalInfo ? await verifier.verifyAndDecodeRenewalInfo(n.data.signedRenewalInfo) : null;
+      return { n, tx, renewal };
+    });
     const type = n.notificationType;
-    const signedTx = n.data?.signedTransactionInfo;
-    if (!signedTx) {
+    if (!tx) {
       log({ stage: "ignored", type });                 // e.g. TEST
       return new Response("ok");
     }
-    const tx = await verifier.verifyAndDecodeTransaction(signedTx);
-    const renewal = n.data?.signedRenewalInfo ? await verifier.verifyAndDecodeRenewalInfo(n.data.signedRenewalInfo) : null;
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
       auth: { persistSession: false },

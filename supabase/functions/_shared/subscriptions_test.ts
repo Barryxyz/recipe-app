@@ -67,3 +67,20 @@ Deno.test("Apple's library decodes an Xcode transaction (runs on Deno) and check
   await assertRejects(() => verifierFor("Sandbox").verifyAndDecodeTransaction(jws({ ...payload, environment: "Sandbox" })));
   Deno.env.delete("ALLOW_XCODE");
 });
+
+Deno.test("Apple verification errors name their status and cause", async () => {
+  const { VerificationException, VerificationStatus } = await import("npm:@apple/app-store-server-library@3.1.0");
+  const { describeVerificationError } = await import("./subscriptions.ts");
+  assertEquals(
+    describeVerificationError(new VerificationException(VerificationStatus.RETRYABLE_VERIFICATION_FAILURE, new Error("timeout"))),
+    "RETRYABLE_VERIFICATION_FAILURE (cause: timeout)",
+  );
+  assertEquals(describeVerificationError(new VerificationException(VerificationStatus.INVALID_CERTIFICATE)), "INVALID_CERTIFICATE");
+});
+
+Deno.test("a forged transaction fails both the online and the offline check", async () => {
+  const { verifyApple } = await import("./subscriptions.ts");
+  const forged = [{ alg: "ES256", x5c: ["AA", "BB", "CC"] }, { environment: "Sandbox", bundleId: "com.barryxyz.spoilnot" }]
+    .map((o) => btoa(JSON.stringify(o)).replace(/=+$/, "")).join(".") + ".sig";
+  await assertRejects(() => verifyApple("Sandbox", (v) => v.verifyAndDecodeTransaction(forged)), SubscriptionError, "offline:");
+});

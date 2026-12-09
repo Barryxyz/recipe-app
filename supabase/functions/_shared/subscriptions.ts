@@ -1,7 +1,12 @@
 // F0.6: checking Apple-signed subscription data and turning it into an account's access.
 // Signature checks use Apple's App Store Server Library (no hand-rolled JWS checks).
 import { Buffer } from "node:buffer";
-import { Environment, SignedDataVerifier } from "npm:@apple/app-store-server-library@3.1.0";
+import {
+  Environment,
+  SignedDataVerifier,
+  VerificationException,
+  VerificationStatus,
+} from "npm:@apple/app-store-server-library@3.1.0";
 import { APPLE_ROOT_CA, APPLE_ROOT_CA_G3 } from "./apple_roots.ts";
 
 const env = (k: string) => Deno.env.get(k);
@@ -44,20 +49,55 @@ function base64url(s: string): Uint8Array {
  * A verifier for one environment. Production needs APP_APPLE_ID (from App Store Connect).
  * Sandbox is what TestFlight and App Review use, so it's always accepted. Xcode (StoreKit
  * testing, signed by a local key and not checked) only with ALLOW_XCODE=true.
+ * `online`: also ask Apple whether a certificate was revoked (OCSP), and check certificate
+ * dates against now instead of the signing date.
  */
-export function verifierFor(e: AppleEnvironment): SignedDataVerifier {
+export function verifierFor(e: AppleEnvironment, { online = true } = {}): SignedDataVerifier {
   const roots = [Buffer.from(APPLE_ROOT_CA_G3, "base64"), Buffer.from(APPLE_ROOT_CA, "base64")];
   switch (e) {
     case "Production": {
       const id = Number(env("APP_APPLE_ID"));
       if (!Number.isInteger(id) || id <= 0) throw new SubscriptionError("production not configured (APP_APPLE_ID)");
-      return new SignedDataVerifier(roots, true, Environment.PRODUCTION, BUNDLE_ID, id);
+      return new SignedDataVerifier(roots, online, Environment.PRODUCTION, BUNDLE_ID, id);
     }
     case "Sandbox":
-      return new SignedDataVerifier(roots, true, Environment.SANDBOX, BUNDLE_ID);
+      return new SignedDataVerifier(roots, online, Environment.SANDBOX, BUNDLE_ID);
     case "Xcode":
       if (env("ALLOW_XCODE")?.toLowerCase() !== "true") throw new SubscriptionError("Xcode transactions not allowed");
       return new SignedDataVerifier(roots, false, Environment.XCODE, BUNDLE_ID);
+  }
+}
+
+/** "INVALID_CERTIFICATE (cause: …)": Apple's exceptions carry a status but no message. */
+export function describeVerificationError(e: unknown): string {
+  if (e instanceof VerificationException) {
+    const cause = (e as { cause?: unknown }).cause;
+    const why = cause instanceof Error ? cause.message : cause ? String(cause) : "";
+    return `${VerificationStatus[e.status] ?? e.status}${why ? ` (cause: ${why})` : ""}`;
+  }
+  return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+}
+
+/**
+ * Runs `f` with the online verifier; if that fails (e.g. the revocation check can't reach
+ * Apple or parse its answer from the Edge runtime), once more without the online check. The
+ * offline check still verifies Apple's signature and certificate chain up to Apple's root.
+ */
+export async function verifyApple<T>(e: AppleEnvironment, f: (v: SignedDataVerifier) => Promise<T>): Promise<T> {
+  try {
+    return await f(verifierFor(e));
+  } catch (err) {
+    if (e === "Xcode" || err instanceof SubscriptionError) throw err;
+    const online = describeVerificationError(err);
+    try {
+      const result = await f(verifierFor(e, { online: false }));
+      console.log(JSON.stringify({ fn: "apple-verify", stage: "offline_fallback", online }));
+      return result;
+    } catch (err2) {
+      throw new SubscriptionError(
+        `verification failed (online: ${online}; offline: ${describeVerificationError(err2)})`,
+      );
+    }
   }
 }
 

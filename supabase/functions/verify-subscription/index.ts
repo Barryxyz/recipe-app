@@ -7,8 +7,8 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { z } from "npm:zod@4.6.7";
 import { endpoint, HttpError } from "../_shared/http.ts";
 import {
-  type Access, accessFrom, ANOTHER_ACCOUNT, claim, claimedEnvironment, forgetReleased, status, store, SubscriptionError,
-  verifierFor,
+  type Access, accessFrom, describeVerificationError, ANOTHER_ACCOUNT, claim, claimedEnvironment, forgetReleased, status, store, SubscriptionError,
+  verifyApple,
 } from "../_shared/subscriptions.ts";
 
 const Body = z.object({ signed_transaction: z.string().min(20).max(20_000) });
@@ -19,7 +19,7 @@ export default {
     if (!parsed.success) throw new HttpError("bad_request", "Send { signed_transaction }.");
     const jws = parsed.data.signed_transaction;
     try {
-      const tx = await verifierFor(claimedEnvironment(jws)).verifyAndDecodeTransaction(jws);
+      const tx = await verifyApple(claimedEnvironment(jws), (v) => v.verifyAndDecodeTransaction(jws));
       let access: Access;
       let claimed: "owned" | "released" | null = null;
       try {
@@ -38,7 +38,7 @@ export default {
       if (claimed === "released") await forgetReleased(supabaseAdmin, access.originalTransactionId);
     } catch (e) {
       if (e instanceof HttpError) throw e;
-      const reason = e instanceof SubscriptionError ? e.reason : `verification failed (${(e as Error)?.message ?? e})`;
+      const reason = e instanceof SubscriptionError ? e.reason : `verification failed (${describeVerificationError(e)})`;
       console.log(JSON.stringify({ fn: "verify-subscription", stage: "rejected", reason }));
       throw new HttpError("bad_request", "Couldn't verify this purchase.");
     }
