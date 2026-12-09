@@ -42,6 +42,10 @@ final class SubscriptionStore {
         return Int((saving * 100).rounded(.down))
     }
 
+    /// Known not to be subscribed (the server's record loaded and isn't active). Unknown (not
+    /// loaded yet, offline) doesn't block: the server still refuses and the paywall opens then.
+    var needsSubscription: Bool { status.map { !$0.active } ?? false }
+
     // MARK: Launch
 
     /// Listens for renewals and purchases made elsewhere, and catches the server up.

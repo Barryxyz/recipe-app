@@ -13,6 +13,7 @@ struct ScanView: View {
     @Environment(\.openURL) private var openURL
     @StateObject private var camera = CameraController()
     @State private var consent = AIConsent.shared
+    @State private var subscriptions = SubscriptionStore.shared
 
     private enum Phase: Equatable {
         case capturing
@@ -40,7 +41,9 @@ struct ScanView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if !consent.granted {
+                if subscriptions.needsSubscription {
+                    PremiumGateView(feature: .scan, onNotNow: { finish() })
+                } else if !consent.granted {
                     AIConsentView(action: "Scan your fridge", onContinue: {}, onNotNow: { finish() })
                 } else {
                 switch phase {
@@ -56,6 +59,9 @@ struct ScanView: View {
                 }
                 }
             }
+            // iOS 26 shows full-screen covers see-through unless the content has a background.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.systemBackground))
             .toolbar {
                 if !isReviewing {
                     ToolbarItem(placement: .cancellationAction) { Button("Close") { finish() } }
@@ -63,8 +69,10 @@ struct ScanView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
         }
-        // F5.3: the camera starts only after the AI consent.
-        .task(id: consent.granted) { if consent.granted { await camera.requestAccessAndStart() } }
+        // F5.3: the camera starts only after the AI consent, and for subscribers (F0.6).
+        .task(id: consent.granted && !subscriptions.needsSubscription) {
+            if consent.granted && !subscriptions.needsSubscription { await camera.requestAccessAndStart() }
+        }
         .task {
             usage = try? await ScanAPI.usage()
             stapleIds = (try? await PantryAPI.catalogStapleIds()) ?? []

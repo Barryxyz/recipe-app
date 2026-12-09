@@ -33,6 +33,7 @@ struct OnboardingView: View {
                 }
                 .padding(20)
             }
+            .background(Color(.systemBackground))   // iOS 26 full-screen covers are see-through
             .safeAreaInset(edge: .bottom) {
                 Button { Task { await next() } } label: {
                     Text(step == 0 ? "Get started" : step == lastStep ? "Finish" : "Next")

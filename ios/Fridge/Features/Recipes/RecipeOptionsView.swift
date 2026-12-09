@@ -17,7 +17,9 @@ struct RecipeOptionsView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if pantry.isEmpty { emptyPantry } else { form }
+                if SubscriptionStore.shared.needsSubscription {
+                    PremiumGateView(feature: .recipes, onNotNow: { dismiss() })
+                } else if pantry.isEmpty { emptyPantry } else { form }
             }
             .navigationTitle("Recipe ideas")
             .navigationBarTitleDisplayMode(.inline)
