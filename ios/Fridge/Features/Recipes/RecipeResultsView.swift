@@ -160,12 +160,12 @@ struct RecipeResultsView: View {
     // MARK: Loading
 
     /// Steps shown once, in order, timed to a typical ~17 s request. They don't loop.
-    private static let steps: [(after: Double, text: String)] = [
-        (0, "Reading your pantry"),
-        (2, "Choosing ingredients that go together"),
-        (6, "Writing recipes"),
-        (13, "Checking allergens and amounts"),
-        (17, "Working out nutrition"),
+    private static let steps: [(after: Double, text: String, icon: String)] = [
+        (0, "Reading your pantry", "refrigerator.fill"),
+        (2, "Choosing ingredients that go together", "carrot.fill"),
+        (6, "Writing recipes", "text.book.closed.fill"),
+        (13, "Checking allergens and amounts", "checkmark.shield.fill"),
+        (17, "Working out nutrition", "chart.bar.fill"),
     ]
 
     private var loading: some View {
@@ -174,6 +174,7 @@ struct RecipeResultsView: View {
             let current = Self.steps.lastIndex { elapsed >= $0.after } ?? 0
             VStack(spacing: 28) {
                 Spacer()
+                OrbitingFoodView(center: Self.steps[current].icon)
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, step in
                         HStack(spacing: 12) {

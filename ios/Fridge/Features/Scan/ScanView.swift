@@ -28,6 +28,9 @@ struct ScanView: View {
     @State private var libraryItems: [PhotosPickerItem] = []
     @State private var processing = false
     @State private var sendTask: Task<Void, Never>?
+    @State private var sendStarted = Date()
+    /// The photos being scanned, shown while waiting; cleared with the rest of the photo data.
+    @State private var sendingImages: [UIImage] = []
     @State private var usage: ScanAPI.Usage?
     @State private var stapleIds: Set<Int64> = []
 
@@ -81,6 +84,7 @@ struct ScanView: View {
             sendTask?.cancel()
             camera.stop()
             photos = []   // release image data
+            sendingImages = []
         }
     }
 
@@ -203,17 +207,38 @@ struct ScanView: View {
 
     // MARK: Sending, failure
 
+    /// Steps under the photo, timed to a typical scan. They don't loop.
+    private static let scanSteps: [(after: Double, text: String)] = [
+        (0, "Looking at your photo"),
+        (3, "Finding food on the shelves"),
+        (8, "Reading labels and amounts"),
+        (14, "Almost done"),
+    ]
+
     private var sendingScreen: some View {
-        VStack(spacing: 16) {
-            ProgressView().controlSize(.large)
-            Text("Looking for ingredients…").font(.headline)
-            Text("This usually takes 8–20 seconds.").foregroundStyle(.secondary)
-            Button("Cancel", role: .cancel) {
-                sendTask?.cancel()
-                sendTask = nil
-                phase = .capturing
+        TimelineView(.periodic(from: sendStarted, by: 1)) { context in
+            let elapsed = context.date.timeIntervalSince(sendStarted)
+            let step = Self.scanSteps.lastIndex { elapsed >= $0.after } ?? 0
+            VStack(spacing: 20) {
+                Spacer()
+                ScanningPhotoView(images: sendingImages)
+                VStack(spacing: 6) {
+                    Text(Self.scanSteps[step].text + "…")
+                        .font(.headline)
+                        .contentTransition(.opacity)
+                        .animation(.default, value: step)
+                    Text(elapsed > 30 ? "Taking a little longer than usual…" : "Usually about 8–20 seconds")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Cancel", role: .cancel) {
+                    sendTask?.cancel()
+                    sendTask = nil
+                    phase = .capturing
+                }
+                .padding(.bottom)
             }
-            .padding(.top)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Scanning")
     }
@@ -273,6 +298,8 @@ struct ScanView: View {
     private func send() {
         let toSend = photos
         let where_ = placement
+        sendingImages = toSend.compactMap { UIImage(data: $0.jpeg) }
+        sendStarted = .now
         phase = .sending
         sendTask = Task {
             do {
