@@ -58,12 +58,13 @@ private struct ScanBrackets: Shape {
     }
 }
 
-/// A circle with food icons slowly orbiting the current step's icon.
+/// A circle with foods slowly orbiting the current step's icon.
 struct OrbitingFoodView: View {
     let center: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let foods = ["carrot.fill", "fish.fill", "leaf.fill", "cup.and.saucer.fill", "flame.fill", "drop.fill"]
+    /// Emoji: SF Symbols has only a handful of foods on iOS 17.
+    private static let foods = ["🥕", "🍅", "🥦", "🧀", "🥚", "🍗", "🐟", "🍞"]
 
     var body: some View {
         TimelineView(.animation(paused: reduceMotion)) { context in
@@ -74,10 +75,9 @@ struct OrbitingFoodView: View {
                     .padding(26)
                 ForEach(Array(Self.foods.enumerated()), id: \.offset) { i, name in
                     let angle = (Double(i) / Double(Self.foods.count) + turn) * 2 * .pi
-                    Image(systemName: name)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Color.accentColor.opacity(0.75))
-                        .offset(x: cos(angle) * 74, y: sin(angle) * 74)
+                    Text(name)
+                        .font(.system(size: 24))
+                        .offset(x: cos(angle) * 76, y: sin(angle) * 76)
                 }
                 Image(systemName: center)
                     .font(.system(size: 46, weight: .semibold))
