@@ -130,8 +130,8 @@ enum AppTab: CaseIterable {
 /// The standard iPhone tab bar, solid instead of translucent (like most fitness and food apps).
 enum AppTabBar {
     /// Space added above each icon, and to the bar's height, so icons don't hug the top edge.
-    static let iconTopSpace: CGFloat = 5
-    static let extraHeight: CGFloat = 6
+    static var iconTopSpace: CGFloat { usesSystemGlass ? 0 : 5 }
+    static var extraHeight: CGFloat { usesSystemGlass ? 0 : 6 }
 
     static func label(_ tab: AppTab) -> some View {
         Label { Text(tab.title) } icon: { Image(uiImage: icon(tab.icon)) }
@@ -148,7 +148,17 @@ enum AppTabBar {
         return image.withRenderingMode(.alwaysTemplate)
     }
 
+    /// Built with the iOS 26 SDK and running on iOS 26: the system's floating Liquid Glass bar,
+    /// left as it is. Otherwise the solid bar styled below.
+    static var usesSystemGlass: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { return true }
+        #endif
+        return false
+    }
+
     static func applyAppearance() {
+        guard !usesSystemGlass else { return }
         let a = UITabBarAppearance()
         a.configureWithOpaqueBackground()
         a.backgroundColor = .systemBackground
