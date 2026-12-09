@@ -57,13 +57,22 @@ Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 - **Privacy policy URL:** https://fridge-share.fridge-app.workers.dev/privacy
 - **Copyright:** 2026 Barry Chin
 
-## App Review notes (draft)
+## App Review notes
 ```
-No sign-in is needed: the app creates an anonymous account on first launch, so every feature can
-be tested right away. Scanning and recipe ideas need a subscription; Sandbox purchases from the
-review build are accepted. Any photo of groceries works for testing the scan. Settings → Delete
-account removes all data. Scanning and recipe ideas send data to Anthropic's AI only after the
-user agrees on the consent screen shown before first use.
+No sign-in is needed: the app creates an anonymous account on first launch. Sign in with Apple
+is optional (Settings, or the first screen) and only keeps data across reinstalls and devices.
+
+Scanning, recipe ideas and nutrition estimates need a Spoil Not Premium subscription (monthly or
+yearly; the yearly plan has a 2-week free trial). Sandbox purchases from the review build are
+accepted, so please subscribe from Settings > Spoil Not Premium (or the "See plans" button shown
+before scanning) to test them. Everything else (pantry, saved recipes, shopping list, reminders,
+sharing) is free.
+
+To test a scan, any photo of groceries or an open fridge works (camera or photo library).
+Scanning and recipe ideas send data to Anthropic's AI only after the user agrees on the consent
+screen shown before first use. Photos are not stored.
+
+Settings > Delete account removes all data straight away (and revokes Sign in with Apple).
 ```
 
 ## Screenshots (once the app is final)
