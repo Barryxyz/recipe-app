@@ -82,6 +82,13 @@ final class SubscriptionStore {
     }
 
     /// Delete account: the next account starts without the old one's status.
+    static let elsewhereMessage = "This Apple ID's subscription is linked to another Spoil Not account. Sign in with Apple in Settings to use it there."
+
+    static func serverCode(_ data: Data) -> String? {
+        struct Envelope: Decodable { struct E: Decodable { let code: String }; let error: E }
+        return (try? JSONDecoder().decode(Envelope.self, from: data))?.error.code
+    }
+
     func reset() { status = nil; message = nil; showPaywall = false }
 
     // MARK: Purchase / restore
@@ -117,7 +124,11 @@ final class SubscriptionStore {
             return
         }
         await sendCurrentEntitlements()
-        if status?.active == true { showPaywall = false } else { message = "No active subscription was found for this Apple ID." }
+        if status?.active == true {
+            showPaywall = false
+        } else if message != Self.elsewhereMessage {
+            message = "No active subscription was found for this Apple ID."
+        }
     }
 
     private func sendCurrentEntitlements() async {
@@ -143,6 +154,10 @@ final class SubscriptionStore {
                 "verify-subscription", options: FunctionInvokeOptions(body: Body(signed_transaction: result.jwsRepresentation)),
                 decoder: ScanAPI.decoder)
             status = s
+            return true
+        } catch FunctionsError.httpError(_, let data) where Self.serverCode(data) == "subscription_elsewhere" {
+            // Valid, but it belongs to an account signed in with Apple (F0.6). Retrying won't help.
+            message = Self.elsewhereMessage
             return true
         } catch {
             message = "Your purchase is saved, but we couldn't confirm it with the server yet. It will retry automatically."

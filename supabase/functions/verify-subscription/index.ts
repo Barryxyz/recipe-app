@@ -29,11 +29,14 @@ export default {
         // claimable once), one that's gone or still anonymous (a reinstall), or already moved here.
         if (!(e instanceof SubscriptionError && e.reason === ANOTHER_ACCOUNT) || !tx.originalTransactionId) throw e;
         claimed = await claim(supabaseAdmin, userId, tx.originalTransactionId, tx.appAccountToken?.toLowerCase());
-        if (!claimed) throw e;
+        if (!claimed) {
+          // Held by an account signed in with Apple: that person signs in to use it.
+          throw new HttpError("subscription_elsewhere", "This subscription belongs to another Spoil Not account.");
+        }
         access = accessFrom(tx, userId, undefined, { transferred: true });
       }
       if (!(await store(supabaseAdmin, userId, access))) {
-        throw new HttpError("bad_request", "This subscription belongs to another account.");
+        throw new HttpError("subscription_elsewhere", "This subscription belongs to another Spoil Not account.");
       }
       if (claimed === "released") await forgetReleased(supabaseAdmin, access.originalTransactionId);
     } catch (e) {

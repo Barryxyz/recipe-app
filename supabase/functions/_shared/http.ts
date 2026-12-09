@@ -19,7 +19,8 @@ export type ErrorCode =
   | "validation_failed"
   | "timeout"
   | "limit_reached"
-  | "not_found";
+  | "not_found"
+  | "subscription_elsewhere";
 
 const STATUS: Record<ErrorCode, number> = {
   unauthorized: 401,
@@ -32,6 +33,7 @@ const STATUS: Record<ErrorCode, number> = {
   timeout: 504,
   limit_reached: 429,
   not_found: 404,
+  subscription_elsewhere: 409,
 };
 
 const CORS = {
