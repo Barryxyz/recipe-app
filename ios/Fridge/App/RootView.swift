@@ -58,12 +58,10 @@ private struct ReadyView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) { SyncStatusBar() }
                 .tabItem { AppTabBar.label(.shopping) }
                 .tag(AppTab.shopping)
-                .badge(ShoppingBadge.shared.count)
                 .background(TabBarHeight(extra: AppTabBar.extraHeight))
         }
             .task {
                 await OfflineStore.shared.start()       // F3.6: local copy + sync
-                await ShoppingBadge.shared.refresh()
                 await SubscriptionStore.shared.start()  // F0.6
             }
             // F5.1: rebuild reminders when the app comes back; a tapped reminder opens the pantry.
