@@ -19,6 +19,8 @@ struct PantryListView: View {
     @State private var expanded: Set<String> = []
     @State private var useFirstExpanded = true
     @State private var confirmDiscardExpired: [PantryItem]?
+    /// Clear a whole place (or everything): asks used or thrown out, then offers Undo.
+    @State private var clearing: ClearScope?
 
     @State private var showAdd = false
     @State private var editing: PantryItem?
@@ -32,6 +34,27 @@ struct PantryListView: View {
     @State private var resumingReview: ScanReview?
     @State private var undo: UndoAction?
     @State private var actionError: String?
+
+    enum ClearScope: Equatable {
+        case location(StorageLocation), staples, everything
+
+        /// "the fridge", "your staples", "everything".
+        var name: String {
+            switch self {
+            case .location(let l): "the \(l.title.lowercased())"
+            case .staples: "your seasonings & staples"
+            case .everything: "everything"
+            }
+        }
+
+        func items(in all: [PantryItem]) -> [PantryItem] {
+            switch self {
+            case .location(let l): all.filter { $0.location == l && !$0.isStaple }
+            case .staples: all.filter(\.isStaple)
+            case .everything: all
+            }
+        }
+    }
 
     private struct UndoAction: Equatable {
         let items: [PantryItem]
@@ -85,6 +108,16 @@ struct PantryListView: View {
                     }
                 } message: {
                     Text("They'll be marked as thrown out. You can undo right after.")
+                }
+                .alert(clearTitle, isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } })) {
+                    if let scope = clearing {
+                        let list = scope.items(in: items)
+                        Button("Used them up") { Task { await change(list, to: .used) }; clearing = nil }
+                        Button("Threw them out", role: .destructive) { Task { await change(list, to: .discarded) }; clearing = nil }
+                    }
+                    Button("Cancel", role: .cancel) { clearing = nil }
+                } message: {
+                    Text("\(clearing.map { $0.items(in: items).count } ?? 0) items. Did you use them, or throw them out? This keeps your waste history right. You can undo right after.")
                 }
                 .alert("Something went wrong", isPresented: .constant(actionError != nil)) {
                     Button("OK") { actionError = nil }
@@ -211,6 +244,15 @@ struct PantryListView: View {
                 if here.isEmpty {
                     Text("Nothing in the \(loc.title.lowercased()) yet.").foregroundStyle(.secondary)
                 } else {
+                    Section {
+                        EmptyView()
+                    } header: {
+                        HStack {
+                            Text("\(here.count) item\(here.count == 1 ? "" : "s") in the \(loc.title.lowercased())")
+                            Spacer()
+                            clearButton(.location(loc))
+                        }
+                    }
                     expiredSection(parts.expired)
                     let groups = PantryGrouping.groups(parts.regular, sort: sort)
                     if !groups.isEmpty { Section { rows(groups, showLocation: false) } }
@@ -224,8 +266,14 @@ struct PantryListView: View {
     @ViewBuilder
     private func staplesSection(_ staples: [PantryItem]) -> some View {
         if !staples.isEmpty {
-            Section("Seasonings & Staples (\(staples.count))") {
+            Section {
                 rows(PantryGrouping.groups(staples, sort: .name), showLocation: false)
+            } header: {
+                HStack {
+                    Text("Seasonings & Staples (\(staples.count))")
+                    Spacer()
+                    clearButton(.staples)
+                }
             }
         }
     }
@@ -325,11 +373,23 @@ struct PantryListView: View {
         // Recipes (F2.1) joins these when it ships.
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
-                Picker("Sort by", selection: $sort) {
+                Picker(selection: $sort) {
                     ForEach(PantrySort.allCases) { Text($0.title).tag($0) }
-                }
-            } label: { Image(systemName: "arrow.up.arrow.down") }
-            .accessibilityLabel("Sort")
+                } label: { Label("Sort by", systemImage: "arrow.up.arrow.down") }
+                .pickerStyle(.menu)
+                Menu {
+                    ForEach(StorageLocation.allCases) { loc in
+                        let n = ClearScope.location(loc).items(in: items).count
+                        Button("\(loc.title) (\(n))") { clearing = .location(loc) }.disabled(n == 0)
+                    }
+                    let staples = ClearScope.staples.items(in: items).count
+                    Button("Seasonings & Staples (\(staples))") { clearing = .staples }.disabled(staples == 0)
+                    Divider()
+                    Button("Everything (\(items.count))", role: .destructive) { clearing = .everything }
+                        .disabled(items.isEmpty)
+                } label: { Label("Clear", systemImage: "trash") }
+            } label: { Image(systemName: "ellipsis.circle") }
+            .accessibilityLabel("Sort and clear")
             Button { showScan = true } label: { Image(systemName: "camera") }
                 .accessibilityLabel("Scan")
                 .needsInternet()
@@ -383,6 +443,20 @@ struct PantryListView: View {
             loadError = error.localizedDescription
         }
         loaded = true
+    }
+
+    private var clearTitle: String {
+        guard let scope = clearing else { return "" }
+        return "Clear \(scope.name)?"
+    }
+
+    /// A red "Clear" for a section header (location tabs and staples).
+    private func clearButton(_ scope: ClearScope) -> some View {
+        Button("Clear") { clearing = scope }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.red)
+            .textCase(nil)
+            .accessibilityLabel("Clear \(scope.name)")
     }
 
     private func change(_ item: PantryItem, to status: PantryItem.Status) async {
