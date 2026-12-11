@@ -19,8 +19,9 @@ struct PantryListView: View {
     @State private var expanded: Set<String> = []
     @State private var useFirstExpanded = true
     @State private var confirmDiscardExpired: [PantryItem]?
-    /// Clear a whole place (or everything): asks used or thrown out, then offers Undo.
-    @State private var clearing: ClearScope?
+    /// Select mode: tick items (or Select all per section), then Used / Thrown out (with Undo).
+    @State private var selecting = false
+    @State private var selected: Set<UUID> = []
 
     @State private var showAdd = false
     @State private var editing: PantryItem?
@@ -97,6 +98,7 @@ struct PantryListView: View {
                     if !showScan, let draft = ScanReview.loadDraft() { pendingReview = draft }
                 }
                 .overlay(alignment: .bottom) { undoToast }
+                .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
                 .confirmationDialog(
                     "Discard \(confirmDiscardExpired?.count ?? 0) expired item\(confirmDiscardExpired?.count == 1 ? "" : "s")?",
                     isPresented: Binding(get: { confirmDiscardExpired != nil }, set: { if !$0 { confirmDiscardExpired = nil } }),
@@ -108,16 +110,6 @@ struct PantryListView: View {
                     }
                 } message: {
                     Text("They'll be marked as thrown out. You can undo right after.")
-                }
-                .alert(clearTitle, isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } })) {
-                    if let scope = clearing {
-                        let list = scope.items(in: items)
-                        Button("Used them up") { Task { await change(list, to: .used) }; clearing = nil }
-                        Button("Threw them out", role: .destructive) { Task { await change(list, to: .discarded) }; clearing = nil }
-                    }
-                    Button("Cancel", role: .cancel) { clearing = nil }
-                } message: {
-                    Text("\(clearing.map { $0.items(in: items).count } ?? 0) items. Did you use them, or throw them out? This keeps your waste history right. You can undo right after.")
                 }
                 .alert("Something went wrong", isPresented: .constant(actionError != nil)) {
                     Button("OK") { actionError = nil }
@@ -218,22 +210,28 @@ struct PantryListView: View {
                 let soon = groups.filter { $0.badge().isUseSoon }
                 if !soon.isEmpty {
                     Section {
-                        if useFirstExpanded { rows(soon, showLocation: true) }
+                        if useFirstExpanded || selecting { rows(soon, showLocation: true) }
                     } header: {
-                        Button { withAnimation { useFirstExpanded.toggle() } } label: {
-                            HStack {
-                                Text("Use these first (\(soon.count))")
-                                Spacer()
-                                Image(systemName: useFirstExpanded ? "chevron.down" : "chevron.right")
+                        if selecting {
+                            header("Use these first (\(soon.count))", items: soon.flatMap(\.items), color: .orange)
+                        } else {
+                            Button { withAnimation { useFirstExpanded.toggle() } } label: {
+                                HStack {
+                                    Text("Use these first (\(soon.count))")
+                                    Spacer()
+                                    Image(systemName: useFirstExpanded ? "chevron.down" : "chevron.right")
+                                }
                             }
+                            .foregroundStyle(.orange)
                         }
-                        .foregroundStyle(.orange)
                     }
                 }
                 ForEach(StorageLocation.allCases) { loc in
                     let rest = groups.filter { $0.location == loc && !$0.badge().isUseSoon }
                     if !rest.isEmpty {
-                        Section(loc.title) { rows(rest, showLocation: false) }
+                        Section { rows(rest, showLocation: false) } header: {
+                            header(loc.title, items: rest.flatMap(\.items))
+                        }
                     }
                 }
                 staplesSection(parts.staples)
@@ -244,18 +242,13 @@ struct PantryListView: View {
                 if here.isEmpty {
                     Text("Nothing in the \(loc.title.lowercased()) yet.").foregroundStyle(.secondary)
                 } else {
-                    Section {
-                        EmptyView()
-                    } header: {
-                        HStack {
-                            Text("\(here.count) item\(here.count == 1 ? "" : "s") in the \(loc.title.lowercased())")
-                            Spacer()
-                            clearButton(.location(loc))
-                        }
-                    }
                     expiredSection(parts.expired)
                     let groups = PantryGrouping.groups(parts.regular, sort: sort)
-                    if !groups.isEmpty { Section { rows(groups, showLocation: false) } }
+                    if !groups.isEmpty {
+                        Section { rows(groups, showLocation: false) } header: {
+                            header("\(parts.regular.count) item\(parts.regular.count == 1 ? "" : "s")", items: parts.regular)
+                        }
+                    }
                 }
             }
         }
@@ -269,11 +262,7 @@ struct PantryListView: View {
             Section {
                 rows(PantryGrouping.groups(staples, sort: .name), showLocation: false)
             } header: {
-                HStack {
-                    Text("Seasonings & Staples (\(staples.count))")
-                    Spacer()
-                    clearButton(.staples)
-                }
+                header("Seasonings & Staples (\(staples.count))", items: staples)
             }
         }
     }
@@ -285,13 +274,17 @@ struct PantryListView: View {
             Section {
                 rows(PantryGrouping.groups(expired, sort: sort), showLocation: tab == .all)
             } header: {
-                HStack {
-                    Text("Expired (\(expired.count))").foregroundStyle(.red)
-                    Spacer()
-                    Button("Discard all") { confirmDiscardExpired = expired }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.red)
-                        .textCase(nil)
+                if selecting {
+                    header("Expired (\(expired.count))", items: expired, color: .red)
+                } else {
+                    HStack {
+                        Text("Expired (\(expired.count))").foregroundStyle(.red)
+                        Spacer()
+                        Button("Discard all") { confirmDiscardExpired = expired }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .textCase(nil)
+                    }
                 }
             } footer: {
                 Text("Still good? Tap an item to change its date.")
@@ -304,7 +297,9 @@ struct PantryListView: View {
     @ViewBuilder
     private func rows(_ groups: [PantryGroup], showLocation: Bool) -> some View {
         ForEach(groups) { group in
-            if group.isGroup {
+            if selecting {
+                selectableRow(group, showLocation: showLocation)
+            } else if group.isGroup {
                 Button {
                     withAnimation { toggle(group.id) }
                 } label: {
@@ -323,6 +318,21 @@ struct PantryListView: View {
                 itemRow(group.earliest, showLocation: showLocation, indented: false)
             }
         }
+    }
+
+    /// Select mode: one row per name (a group selects all its batches), with a tick circle.
+    private func selectableRow(_ group: PantryGroup, showLocation: Bool) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { toggleSelection(group.items) } } label: {
+            HStack(spacing: 12) {
+                selectionMark(group.items)
+                PantryRow(name: group.isGroup ? "\(group.name)  ×\(group.count)" : group.name,
+                          amount: group.isGroup ? group.amountText : QuantityFormat.string(group.earliest.quantity, unit: group.earliest.unit),
+                          place: showLocation ? (group.earliest.isStaple ? "Staples" : group.location.title) : nil,
+                          badge: group.isGroup ? group.badge() : ExpiryBadge(expiresAt: group.earliest.expiresAt),
+                          chevron: nil)
+            }
+        }
+        .foregroundStyle(.primary)
     }
 
     private func itemRow(_ item: PantryItem, showLocation: Bool, indented: Bool) -> some View {
@@ -377,24 +387,31 @@ struct PantryListView: View {
                     ForEach(PantrySort.allCases) { Text($0.title).tag($0) }
                 } label: { Label("Sort by", systemImage: "arrow.up.arrow.down") }
                 .pickerStyle(.menu)
+                Button { startSelecting() } label: { Label("Select items", systemImage: "checkmark.circle") }
+                    .disabled(items.isEmpty)
                 Menu {
                     ForEach(StorageLocation.allCases) { loc in
-                        let n = ClearScope.location(loc).items(in: items).count
-                        Button("\(loc.title) (\(n))") { clearing = .location(loc) }.disabled(n == 0)
+                        let list = ClearScope.location(loc).items(in: items)
+                        Button("\(loc.title) (\(list.count))") { startSelecting(list) }.disabled(list.isEmpty)
                     }
-                    let staples = ClearScope.staples.items(in: items).count
-                    Button("Seasonings & Staples (\(staples))") { clearing = .staples }.disabled(staples == 0)
+                    let staples = ClearScope.staples.items(in: items)
+                    Button("Seasonings & Staples (\(staples.count))") { startSelecting(staples) }.disabled(staples.isEmpty)
                     Divider()
-                    Button("Everything (\(items.count))", role: .destructive) { clearing = .everything }
-                        .disabled(items.isEmpty)
+                    Button("Everything (\(items.count))") { startSelecting(items) }.disabled(items.isEmpty)
                 } label: { Label("Clear", systemImage: "trash") }
             } label: { Image(systemName: "ellipsis.circle") }
-            .accessibilityLabel("Sort and clear")
-            Button { showScan = true } label: { Image(systemName: "camera") }
-                .accessibilityLabel("Scan")
-                .needsInternet()
-            Button { showAdd = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel("Add items")
+            .accessibilityLabel("Sort, select and clear")
+            if selecting {
+                Button("Done") { stopSelecting() }.fontWeight(.semibold)
+            } else {
+                Button("Select") { startSelecting() }
+                    .disabled(items.isEmpty)
+                Button { showScan = true } label: { Image(systemName: "camera") }
+                    .accessibilityLabel("Scan")
+                    .needsInternet()
+                Button { showAdd = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add items")
+            }
         }
     }
 
@@ -445,18 +462,74 @@ struct PantryListView: View {
         loaded = true
     }
 
-    private var clearTitle: String {
-        guard let scope = clearing else { return "" }
-        return "Clear \(scope.name)?"
+    // MARK: Select mode
+
+    private func startSelecting(_ preselect: [PantryItem] = []) {
+        withAnimation {
+            selecting = true
+            selected = Set(preselect.map(\.id))
+            undo = nil
+        }
     }
 
-    /// A red "Clear" for a section header (location tabs and staples).
-    private func clearButton(_ scope: ClearScope) -> some View {
-        Button("Clear") { clearing = scope }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.red)
-            .textCase(nil)
-            .accessibilityLabel("Clear \(scope.name)")
+    private func stopSelecting() {
+        withAnimation { selecting = false; selected = [] }
+    }
+
+    private func toggleSelection(_ list: [PantryItem]) {
+        let ids = Set(list.map(\.id))
+        if ids.isSubset(of: selected) { selected.subtract(ids) } else { selected.formUnion(ids) }
+    }
+
+    /// A section header: the title, and in select mode Select all / Deselect all for its items.
+    private func header(_ title: String, items list: [PantryItem], color: Color? = nil) -> some View {
+        HStack {
+            Text(title).foregroundStyle(color ?? .secondary)
+            Spacer()
+            if selecting, !list.isEmpty {
+                let all = Set(list.map(\.id)).isSubset(of: selected)
+                Button(all ? "Deselect all" : "Select all") { withAnimation { toggleSelection(list) } }
+                    .font(.subheadline.weight(.semibold))
+                    .textCase(nil)
+            }
+        }
+    }
+
+    private func selectionMark(_ list: [PantryItem]) -> some View {
+        let ids = Set(list.map(\.id))
+        let all = ids.isSubset(of: selected)
+        let some = !all && !ids.isDisjoint(with: selected)
+        return Image(systemName: all ? "checkmark.circle.fill" : (some ? "minus.circle.fill" : "circle"))
+            .font(.title3)
+            .foregroundStyle(all || some ? Color.accentColor : Color.secondary.opacity(0.5))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var selectionBar: some View {
+        if selecting {
+            let list = items.filter { selected.contains($0.id) }
+            VStack(spacing: 10) {
+                Text(list.isEmpty ? "Select items to clear" : "\(list.count) selected")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(list.isEmpty ? .secondary : .primary)
+                HStack(spacing: 12) {
+                    Button { Task { await change(list, to: .used); stopSelecting() } } label: {
+                        Label("Used", systemImage: "checkmark").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).tint(.green)
+                    Button { Task { await change(list, to: .discarded); stopSelecting() } } label: {
+                        Label("Thrown out", systemImage: "trash").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).tint(.red)
+                }
+                .controlSize(.large)
+                .disabled(list.isEmpty)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(.bar)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     private func change(_ item: PantryItem, to status: PantryItem.Status) async {
