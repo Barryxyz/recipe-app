@@ -32,8 +32,8 @@ jobs:
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
           echo "Using $xcode"
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen and Deno
+        run: brew install xcodegen deno
 
       - name: API key
         env:
@@ -51,8 +51,19 @@ jobs:
             echo "ASC_KEY_PATH=\$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
           } > ~/.appstoreconnect/spoilnot.env
 
+      # Xcode creates a development certificate on every fresh runner; note the existing ones.
+      - name: Note signing certificates
+        run: deno run --allow-read --allow-write --allow-env --allow-net=api.appstoreconnect.apple.com scripts/ci-certs.ts snapshot ~/.appstoreconnect/spoilnot.env "$RUNNER_TEMP/certs.json"
+
       - name: Build and upload
         run: ./scripts/upload-testflight.sh
+
+      # ...and revoke the one this build created, so Apple's certificate limit is never reached.
+      - name: Revoke this build's signing certificate
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/certs.json" ] || exit 0
+          deno run --allow-read --allow-write --allow-env --allow-net=api.appstoreconnect.apple.com scripts/ci-certs.ts revoke-new ~/.appstoreconnect/spoilnot.env "$RUNNER_TEMP/certs.json"
 
       - name: Remove the key
         if: always()
